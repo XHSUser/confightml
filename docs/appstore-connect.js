@@ -152,7 +152,7 @@
       try { appId = window.desktopAPI.appStoreReference(app.appStoreUrl).appId; } catch { /* Bundle ID can still match. */ }
       icon = catalog?.apps.find((item) => appId ? item.appId === appId : item.bundleId === app.packageName)?.iconUrl || '';
     }
-    return `<span class="file-icon app-logo" aria-hidden="true"><span>${escape((app?.name || '应').slice(0, 1))}</span>${icon ? `<img src="${escape(icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span>`;
+    return `<span class="file-icon app-logo" aria-hidden="true"><span>应用</span>${icon ? `<img src="${escape(icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span>`;
   }
 
   function renderDetail(app) {
@@ -491,7 +491,7 @@
     if (!picker) return;
     const search = $('accountAppSearch').value.trim().toLocaleLowerCase();
     const apps = picker.apps.filter((app) => `${app.name} ${app.appId} ${app.bundleId}`.toLocaleLowerCase().includes(search));
-    list.innerHTML = apps.map((app) => `<button type="button" class="account-app-option account-app-with-logo" data-account-app="${escape(app.appId)}"><span class="file-icon app-logo" aria-hidden="true"><span>${escape(app.name.slice(0, 1))}</span>${imageUrl(app.iconUrl) ? `<img src="${escape(imageUrl(app.iconUrl))}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span><span class="account-app-copy"><strong>${escape(app.name)}</strong><span>${escape(app.bundleId)}</span><span>商店 ID ${escape(app.appId)}</span></span></button>`).join('');
+    list.innerHTML = apps.map((app) => `<button type="button" class="account-app-option account-app-with-logo" data-account-app="${escape(app.appId)}"><span class="file-icon app-logo" aria-hidden="true"><span>应用</span>${imageUrl(app.iconUrl) ? `<img src="${escape(imageUrl(app.iconUrl))}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span><span class="account-app-copy"><strong>${escape(app.name)}</strong><span>${escape(app.bundleId)}</span><span>商店 ID ${escape(app.appId)}</span></span></button>`).join('');
     if (picker.loaded) {
       const count = apps.length ? `${apps.length} 个 App` : search ? '没有匹配的 App' : '该账号没有可访问的 App';
       const time = picker.checkedAt ? ` · 缓存于 ${new Date(picker.checkedAt).toLocaleString()}` : '';

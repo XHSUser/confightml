@@ -739,7 +739,8 @@ body { background-color: var(--color-paper); }
 }
 
 /* App identity, release state, media and changes share the existing semantic palette. */
-.app-logo { position: relative; flex: 0 0 40px; width: 40px; height: 40px; overflow: hidden; border-radius: var(--radius-control); color: var(--color-accent); background: var(--color-accent-soft); font-family: var(--font-body); font-size: var(--text-base); }
+.app-logo { position: relative; flex: 0 0 40px; width: 40px; height: 40px; overflow: hidden; border-radius: var(--radius-control); color: var(--color-accent); background: var(--color-accent-soft); font-family: var(--font-body); font-size: var(--text-xs); }
+.app-logo > span { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; padding: 2px; color: var(--color-surface); background: var(--color-overlay); font-weight: 700; line-height: 1; text-shadow: 0 1px 2px var(--color-ink); }
 .app-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .asc-list-status { justify-self: start; padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-control); font-weight: 700; }
 .asc-list-status.online { color: var(--color-jade); background: var(--color-jade-soft); }
