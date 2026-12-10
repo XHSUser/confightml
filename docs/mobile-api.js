@@ -168,7 +168,7 @@
     }
   }
 
-  function agreementPageTarget(url, key) {
+  function agreementPageTarget(url, key, allowSharedPage = false) {
     try {
       const parsed = new URL(url);
       const ownerMatch = parsed.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
@@ -182,7 +182,7 @@
         membershipAgreement: 'membership-agreement.html'
       }[key] || '';
       const filePath = segments.join('/');
-      if (!repository || !fileName || !filePath.endsWith(`/${fileName}`) || filePath.startsWith('legal/') || filePath.includes('..')) return null;
+      if (!repository || !fileName || !filePath.endsWith(`/${fileName}`) || (!allowSharedPage && filePath.startsWith('legal/')) || filePath.includes('..')) return null;
       return { repository: `${ownerMatch[1]}/${repository}`, filePath };
     } catch { return null; }
   }
@@ -200,11 +200,11 @@
     return null;
   }
 
-  async function syncSubjectAgreementPages(connection, subject) {
+  async function syncSubjectAgreementPages(connection, subject, allowSharedPage = false) {
     for (const [key, label] of AGREEMENT_FIELDS) {
       const agreement = subject.agreements?.[key];
       const url = typeof agreement === 'object' ? String(agreement.url || '').trim() : String(agreement || '').trim();
-      const target = agreementPageTarget(url, key);
+      const target = agreementPageTarget(url, key, allowSharedPage);
       if (!target) continue;
       const templatePath = `legal/${({ userAgreement: 'user-agreement.html', technicalSupport: 'technical-support.html', privacyPolicy: 'privacy-policy.html', membershipAgreement: 'membership-agreement.html' })[key]}`;
       const currentPage = await readPagesFile(connection, target.repository, target.filePath);
@@ -264,8 +264,8 @@
   }
 
   async function getAgreementPage(connection, key, url) {
-    const target = agreementPageTarget(url, key);
-    if (!target) throw new Error('请使用主体专属的 GitHub Pages 协议链接');
+    const target = agreementPageTarget(url, key, true);
+    if (!target) throw new Error('请使用对应的 GitHub Pages 协议链接');
     const currentPage = await readPagesFile(connection, target.repository, target.filePath);
     const fileName = { userAgreement: 'user-agreement.html', technicalSupport: 'technical-support.html', privacyPolicy: 'privacy-policy.html', membershipAgreement: 'membership-agreement.html' }[key];
     const page = currentPage || await readPagesFile(connection, target.repository, `legal/${fileName}`);
@@ -274,8 +274,8 @@
   }
 
   async function saveAgreementHtml(connection, key, url, content) {
-    if (!agreementPageTarget(url, key)) throw new Error('基础 legal 协议页面不可编辑，请使用主体专属协议链接');
-    await syncSubjectAgreementPages(connection, { agreements: { [key]: { url, content } } });
+    if (!agreementPageTarget(url, key, true)) throw new Error('请使用对应的 GitHub Pages 协议链接');
+    await syncSubjectAgreementPages(connection, { agreements: { [key]: { url, content } } }, true);
     return { saved: true };
   }
 
