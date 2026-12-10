@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; base-uri 'none'; object-src 'none';" />
+  <title>安装配置平台</title>
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { overflow-x: clip; }
+    body { margin: 0; min-height: 100dvh; color: var(--color-ink); background: var(--color-paper); font-family: var(--font-body); font-size: var(--text-base); line-height: 1.7; }
+    main { width: min(100%, 440px); margin-inline: auto; padding: calc(var(--space-2xl) + env(safe-area-inset-top)) max(var(--space-lg), env(safe-area-inset-right)) calc(var(--space-lg) + env(safe-area-inset-bottom)) max(var(--space-lg), env(safe-area-inset-left)); }
+    header { display: flex; align-items: center; gap: var(--space-md); margin-bottom: var(--space-lg); }
+    header img { width: 64px; height: 64px; border-radius: var(--radius-panel); }
+    h1 { margin: 0; font-family: var(--font-display); font-size: var(--text-xl); }
+    .install { display: flex; justify-content: center; align-items: center; min-height: 44px; padding: var(--space-xs) var(--space-md); border-radius: var(--radius-control); color: var(--color-accent-ink); background: var(--color-accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+    a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+    ol { margin-block: var(--space-lg); padding-left: var(--space-lg); }
+    li + li { margin-top: var(--space-xs); }
+    p { color: var(--color-ink-2); margin-block: var(--space-md); }
+    .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <header><img src="assets/apple-touch-icon.png" width="64" height="64" alt="" /><h1>配置平台</h1></header>
+    <a class="install" href="config-platform.mobileconfig">下载 iPhone 描述文件</a>
+    <ol>
+      <li>使用 iPhone 的 Safari 打开本页，点击下载并允许。</li>
+      <li>打开「设置 → 已下载描述文件」，点击安装。也可在「通用 → VPN 与设备管理」中找到。</li>
+      <li>返回主屏幕，点击「配置平台」图标。</li>
+    </ol>
+    <p>描述文件未签名，只添加可移除的网页图标。打开后全屏使用，需要联网；首次使用可在连接管理中导入已有连接。</p>
+    <p>也可使用 Safari 的「分享 → 添加到主屏幕」。</p>
+    <a class="back" href="./">打开配置平台</a>
+  </main>
+</body>
+</html>
