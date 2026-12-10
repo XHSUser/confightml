@@ -697,3 +697,16 @@ body { background-color: var(--color-paper); }
   #fetchAppStatusesBtn { order: 3; width: 100%; }
   .asc-fetch-notice { top: auto; bottom: calc(var(--space-md) + env(safe-area-inset-bottom)); left: var(--space-md); right: var(--space-md); max-width: none; }
 }
+
+/* Store identity stays next to its fetch and copy actions at every width. */
+.app-info-fields .app-store-field { grid-column: 1 / -1; }
+.app-store-field > label { color: var(--color-ink-2); font-size: var(--text-base); font-weight: 600; }
+.app-store-controls { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
+.app-store-controls input { flex: 1 1 0; width: 0; min-width: 0; }
+.app-store-controls .button { flex: 0 0 auto; height: 44px; white-space: nowrap; }
+@media (max-width: 640px) {
+  .app-info-fields .app-store-field { grid-column: 1 / -1; }
+  .app-store-controls { flex-wrap: wrap; }
+  .app-store-controls input { flex-basis: 100%; width: 100%; }
+  .app-store-controls .button { flex: 1 1 auto; }
+}

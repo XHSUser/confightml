@@ -37,7 +37,9 @@
     saveAppBottomBtn: $('#saveAppBottomBtn'),
     appDisplayName: $('#appDisplayName'),
     appPackageName: $('#appPackageName'),
-    appStoreUrl: $('#appStoreUrl'),
+    appStoreId: $('#appStoreId'),
+    fetchStoreInfoBtn: $('#fetchStoreInfoBtn'),
+    copyStoreLinkBtn: $('#copyStoreLinkBtn'),
     appSubjectSelect: $('#appSubjectSelect'),
     appAdToggle: $('#appAdToggle'),
     appOnToggle: $('#appOnToggle'),
@@ -76,7 +78,7 @@
     createAppForm: $('#createAppForm'),
     newAppName: $('#newAppName'),
     newAppPackage: $('#newAppPackage'),
-    newAppStoreUrl: $('#newAppStoreUrl'),
+    newAppStoreId: $('#newAppStoreId'),
     newAppFileName: $('#newAppFileName'),
     createAppError: $('#createAppError'),
     subjectModal: $('#subjectModal'),
@@ -825,7 +827,8 @@
     document.other = Array.isArray(document.other) ? document.other : [];
     ui.appDisplayName.value = state.currentMetadata?.name ?? '';
     ui.appPackageName.value = state.currentMetadata?.packageName ?? '';
-    ui.appStoreUrl.value = state.currentMetadata?.appStoreUrl ?? '';
+    try { ui.appStoreId.value = window.desktopAPI.appStoreReference(state.currentMetadata?.appStoreUrl).appId; }
+    catch { ui.appStoreId.value = state.currentMetadata?.appStoreUrl || ''; }
     renderAppSubjectSelect();
     setToggleButton(ui.appAdToggle, document.app.ad ?? 1, '开启', '关闭');
     setToggleButton(ui.appOnToggle, document.app.on ?? 1, '开启', '关闭');
@@ -876,7 +879,7 @@
       ...(state.currentMetadata || {}),
       name: ui.appDisplayName.value.trim(),
       packageName: ui.appPackageName.value.trim(),
-      appStoreUrl: ui.appStoreUrl.value.trim(),
+      appStoreUrl: currentStoreReference().url,
       subjectId: ui.appSubjectSelect.value
     };
     state.current.app.ad = Number(ui.appAdToggle?.dataset.value) === 1 ? 1 : 0;
@@ -1090,7 +1093,7 @@
     ui.createAppError.textContent = '';
     ui.newAppName.value = '';
     ui.newAppPackage.value = '';
-    ui.newAppStoreUrl.value = '';
+    ui.newAppStoreId.value = '';
     ui.newAppFileName.value = '';
     if (!activeConnection()) { openConnectionModal(); return; }
     if (!state.subjects.length) {
@@ -1298,7 +1301,7 @@
       const result = await request(() => window.desktopAPI.createApp(connection.id, {
         name: ui.newAppName.value,
         packageName: ui.newAppPackage.value,
-        appStoreUrl: ui.newAppStoreUrl.value,
+        appStoreUrl: ui.newAppStoreId.value,
         fileName: ui.newAppFileName.value,
         subjectId: selectedSubject()?.id
       }), '正在创建应用…');
@@ -1348,17 +1351,72 @@
     } catch (error) { showError(null, error); }
   }
 
-  async function updateVersionFromAppStore() {
-    const storeUrl = ui.appStoreUrl.value.trim();
-    if (!storeUrl) {
-      showError(null, new Error('请输入商城链接'));
-      ui.appStoreUrl.focus();
+  function currentStoreReference() {
+    const reference = window.desktopAPI.appStoreReference(ui.appStoreId.value);
+    try {
+      const previous = window.desktopAPI.appStoreReference(state.currentMetadata?.appStoreUrl);
+      if (reference.appId && reference.appId === previous.appId) return previous;
+    } catch { /* An old non-store URL can be replaced with a valid store ID. */ }
+    return reference;
+  }
+
+  let fetchingStoreInfo = false;
+  async function fetchStoreInfo(updateVersion = false) {
+    if (fetchingStoreInfo || state.saving || !state.current) return;
+    const connectionId = activeConnection()?.id;
+    const filePath = state.selectedPath;
+    const loadSequence = state.loadAppSequence;
+    let reference;
+    try {
+      reference = currentStoreReference();
+      if (!reference.appId) throw new Error('请输入商店 ID');
+    } catch (error) {
+      showError(null, error);
+      ui.appStoreId.focus();
       return;
     }
+    fetchingStoreInfo = true;
+    ui.fetchStoreInfoBtn.disabled = true;
+    ui.updateVersionBtn.disabled = true;
+    ui.fetchStoreInfoBtn.textContent = '获取中…';
     try {
-      const result = await request(() => window.desktopAPI.lookupAppStoreVersion(storeUrl), '正在获取商城版本…');
-      ui.appVersion.value = result.version;
-      showToast(`已更新为 ${result.version}，请保存配置`);
+      await request(async () => {
+        const result = await window.desktopAPI.lookupAppStoreVersion(reference.url);
+        if (activeConnection()?.id !== connectionId || state.loadAppSequence !== loadSequence) return;
+        if (currentStoreReference().appId !== reference.appId) throw new Error('商店 ID 已改变，请重新获取');
+        const enteredPackage = ui.appPackageName.value.trim();
+        if (enteredPackage && enteredPackage !== result.bundleId) throw new Error('商店 ID 与当前包名不一致，请确认后重试');
+        const updates = await window.desktopAPI.saveAppStoreInfo(connectionId, filePath, reference.url, result);
+        if (activeConnection()?.id !== connectionId || state.loadAppSequence !== loadSequence) return;
+        Object.assign(state.currentMetadata, updates);
+        const commonPath = state.commonFilePath || filePath;
+        const app = state.apps.find((item) => (item.path || item.fileName || item.file) === commonPath);
+        if (app) Object.assign(app, updates);
+        if (!ui.appPackageName.value.trim()) ui.appPackageName.value = updates.packageName;
+        ui.appStoreId.value = result.appId;
+        renderAppList();
+        window.appStoreConnect.renderDetail(state.currentMetadata);
+        if (updateVersion) {
+          if (!/^\d+(?:\.\d+){0,2}$/.test(result.version)) throw new Error('商店信息已保存，但未获取到有效版本号');
+          ui.appVersion.value = result.version;
+          showToast(`商店信息已保存，版本已更新为 ${result.version}，请保存配置`);
+        } else showToast('商店信息已保存');
+      }, '正在获取并保存商店信息…');
+    } catch (error) { showError(null, error); }
+    finally {
+      fetchingStoreInfo = false;
+      ui.fetchStoreInfoBtn.disabled = false;
+      ui.updateVersionBtn.disabled = false;
+      ui.fetchStoreInfoBtn.textContent = '获取';
+    }
+  }
+
+  async function copyStoreLink() {
+    try {
+      const reference = currentStoreReference();
+      if (!reference.appId) throw new Error('请输入商店 ID');
+      await copyText(reference.url);
+      showToast('商店链接已复制');
     } catch (error) { showError(null, error); }
   }
 
@@ -1662,7 +1720,9 @@
   });
   ui.deleteAppBtn.addEventListener('click', deleteCurrentApp);
   ui.saveAppBottomBtn.addEventListener('click', saveCurrentApp);
-  ui.updateVersionBtn.addEventListener('click', updateVersionFromAppStore);
+  ui.updateVersionBtn.addEventListener('click', () => void fetchStoreInfo(true));
+  ui.fetchStoreInfoBtn.addEventListener('click', () => void fetchStoreInfo());
+  ui.copyStoreLinkBtn.addEventListener('click', copyStoreLink);
   ui.addPayBtn.addEventListener('click', addPay);
   ui.addSwitchBtn.addEventListener('click', addSwitch);
   ui.addOtherBtn.addEventListener('click', addOther);

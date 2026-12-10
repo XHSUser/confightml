@@ -502,8 +502,7 @@
     const name = String(input.name || '').trim();
     if (!name) throw new Error('请输入应用中文名称');
     const packageName = String(input.packageName || '').trim();
-    const appStoreUrl = String(input.appStoreUrl || '').trim();
-    if (appStoreUrl && !/^https?:\/\//i.test(appStoreUrl)) throw new Error('商城链接需以 http:// 或 https:// 开头');
+    const appStoreUrl = appStoreReference(input.appStoreUrl).url;
     return { name, packageName, appStoreUrl, subjectId: String(input.subjectId || '').trim() };
   }
 
@@ -540,20 +539,63 @@
     return result;
   }
 
+  // Keep the existing directory schema: the editor accepts an ID, the directory stores its URL.
+  function appStoreReference(input) {
+    const value = String(input || '').trim();
+    if (!value) return { appId: '', url: '', country: '' };
+    let appId = value.match(/^(?:id)?([1-9]\d*)$/i)?.[1];
+    let country = '';
+    if (!appId) {
+      let url;
+      try { url = new URL(value); } catch { throw new Error('请输入纯数字商店 ID，例如 1234567890'); }
+      if (url.protocol !== 'https:' || !['apps.apple.com', 'itunes.apple.com'].includes(url.hostname)) throw new Error('请输入商店 ID 或有效的 App Store 链接');
+      appId = url.pathname.match(/\/id([1-9]\d*)(?:\/|$)/i)?.[1];
+      country = url.pathname.match(/^\/([a-z]{2})(?:\/|$)/i)?.[1]?.toLowerCase() || '';
+    }
+    if (!appId) throw new Error('没有找到有效的商店 ID');
+    return { appId, country, url: `https://apps.apple.com/${country ? `${country}/` : ''}app/id${appId}` };
+  }
+
   async function lookupAppStoreVersion(input) {
-    const storeUrl = String(input || '').trim();
-    if (!storeUrl) throw new Error('请输入商城链接');
-    const appId = storeUrl.match(/\/id(\d+)(?:[/?#]|$)/i)?.[1] || storeUrl.match(/^\d+$/)?.[0];
-    if (!appId) throw new Error('商城链接中没有找到应用编号');
-    const country = storeUrl.match(/apps\.apple\.com\/([a-z]{2})(?:\/|$)/i)?.[1]?.toLowerCase();
-    const query = new URLSearchParams({ id: appId });
-    if (country) query.set('country', country);
-    const response = await fetch(`https://itunes.apple.com/lookup?${query.toString()}`, { headers: { Accept: 'application/json' } });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(`获取商城版本失败 (${response.status})`);
-    const version = payload.results?.[0]?.version;
-    if (!version || !/^\d+\.\d+(?:\.\d+)?$/.test(String(version))) throw new Error('没有获取到有效的商城版本');
-    return { version: String(version), appId };
+    const reference = appStoreReference(input);
+    if (!reference.appId) throw new Error('请输入商店 ID');
+    const countries = [...new Set([reference.country || 'cn', 'us'])];
+    for (const country of countries) {
+      const query = new URLSearchParams({ id: reference.appId, country, entity: 'software' });
+      const response = await fetch(`https://itunes.apple.com/lookup?${query}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+      if (!response.ok) throw new Error(`获取商店信息失败 (${response.status})`);
+      const payload = await response.json();
+      const app = payload.results?.find((item) => String(item.trackId) === reference.appId && item.bundleId);
+      if (!app) continue;
+      return { appId: reference.appId, appStoreUrl: reference.url, bundleId: app.bundleId, version: String(app.version || '') };
+    }
+    throw new Error('未找到已上架的应用；未上架应用请填写包名后获取 App 状态');
+  }
+
+  async function saveAppStoreInfo(connectionId, filePath, input, result) {
+    const connection = getConnection(readState(), connectionId);
+    const reference = appStoreReference(input);
+    if (!reference.appId || reference.appId !== result.appId) throw new Error('商店 ID 已改变，请重新获取');
+    const { document: directory, sha } = await readDirectory(connection);
+    const app = directory.apps.find((item) => (item.fileName || item.file) === filePath || item.versions?.some((version) => version.fileName === filePath));
+    if (!app) throw new Error('应用目录中已找不到此应用，请刷新后重试');
+    if (app.packageName && app.packageName.trim() !== result.bundleId) throw new Error('商店 ID 与已保存的包名不一致，请确认后重试');
+    const updates = { appStoreUrl: reference.url, packageName: app.packageName?.trim() || result.bundleId };
+    Object.assign(app, updates);
+    await writeDirectory(connection, directory, sha, '更新商店信息并补齐应用包名');
+    const cache = readCache();
+    const entry = cache.connections[connectionId];
+    if (entry) {
+      const commonPath = app.fileName || app.file;
+      for (const item of entry.apps || []) {
+        if ((item.fileName || item.file || item.path) === commonPath) Object.assign(item, updates);
+      }
+      for (const [path, item] of Object.entries(entry.documents || {})) {
+        if (path === commonPath || app.versions?.some((version) => version.fileName === path)) Object.assign(item.metadata ||= {}, updates);
+      }
+      writeCache(cache);
+    }
+    return updates;
   }
 
   async function exportConnections() {
@@ -608,6 +650,9 @@
   }
 
   window.desktopAPI = {
+    appStoreReference,
+    lookupAppStoreVersion,
+    saveAppStoreInfo,
     getState: async () => readState(),
     saveConnection: async (input) => {
       const state = readState();
