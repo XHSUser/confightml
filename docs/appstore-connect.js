@@ -129,6 +129,20 @@
     return `<span class="asc-list-status ${status.tone}" title="${escape(title)}">${escape(status.label)}${status.error && status.data ? ' · 更新失败' : ''}</span>`;
   }
 
+  function renderTotals() {
+    let online = 0;
+    let offline = 0;
+    if (context.connection()) {
+      for (const app of context.apps()) {
+        const release = value(app).data?.release;
+        if (release === 'online') online += 1;
+        else if (release === 'removed' || release === 'unreleased') offline += 1;
+      }
+    }
+    $('headerOnlineCount').textContent = String(online);
+    $('headerOfflineCount').textContent = String(offline);
+  }
+
   function iconMarkup(app) {
     const status = value(app);
     let icon = imageUrl(status.data?.iconUrl) || imageUrl(cachedMedia(app)?.iconUrl);
@@ -631,7 +645,7 @@
       $('fetchAppStatusesBtn').addEventListener('click', () => void refresh(undefined, true));
       $('ascFetchNotice').addEventListener('click', (event) => { if (event.target.closest('#dismissAscNotice')) showNotice(''); });
     },
-    listMarkup, iconMarkup, renderDetail, hydrate, openSubject, openAppPicker,
+    listMarkup, iconMarkup, renderTotals, renderDetail, hydrate, openSubject, openAppPicker,
     subjectConfig() { return $('ascEnvironment').value.trim() ? { environment: $('ascEnvironment').value.trim() } : null; },
     clearDetail() { detailApp = null; renderChanges(); renderMedia(null); }
   };

@@ -593,6 +593,7 @@
   }
 
   function renderAppList() {
+    window.appStoreConnect.renderTotals();
     const keyword = ui.appSearch.value.trim().toLowerCase();
     const filtered = state.apps.filter((app) => {
       const subjectMatch = !state.activeSubjectId || state.activeSubjectId === ALL_SUBJECTS

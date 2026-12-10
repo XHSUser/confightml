@@ -780,3 +780,9 @@ body { background-color: var(--color-paper); }
   .asc-status-heading { flex-wrap: wrap; }
   .asc-status-heading .text-button { min-height: 44px; }
 }
+
+.header-release-counts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-2xs); font-size: var(--text-sm); line-height: 1.4; }
+.header-release-counts > span { display: inline-flex; align-items: baseline; gap: var(--space-2xs); padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-control); white-space: nowrap; }
+.header-release-counts .online { color: var(--color-jade); background: var(--color-jade-soft); }
+.header-release-counts .offline { color: var(--color-error); background: var(--color-error-soft); }
+.header-release-counts strong { font-weight: 700; font-variant-numeric: tabular-nums; }
