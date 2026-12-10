@@ -187,13 +187,9 @@
     } catch { return null; }
   }
 
-  function agreementPageHtml(template, content, filePath) {
-    const parsed = new DOMParser().parseFromString(template, 'text/html');
-    const contentNode = parsed.querySelector('.content');
-    if (contentNode && typeof content === 'string') contentNode.innerHTML = content;
-    const stylesheet = parsed.querySelector('link[href="legal.css"]');
-    if (stylesheet) stylesheet.setAttribute('href', `${'../'.repeat(Math.max(1, filePath.split('/').length - 1))}legal/legal.css`);
-    return `<!doctype html>\n${parsed.documentElement.outerHTML}`;
+  function agreementPageHtml(template, content, filePath, isTemplate = false) {
+    const page = isTemplate ? window.agreementPage.copyTemplate(template, filePath) : template;
+    return window.agreementPage.replaceContent(page, content);
   }
 
   async function readPagesFile(connection, repository, webPath) {
@@ -215,8 +211,9 @@
       const templatePage = currentPage || await readPagesFile(connection, target.repository, templatePath);
       if (!templatePage?.payload?.content) throw new Error(`${label}页面不存在，无法保存`);
       const template = fromBase64(templatePage.payload.content);
-      const content = typeof agreement === 'object' ? String(agreement.content || '') : '';
-      const page = agreementPageHtml(template, content, target.filePath);
+      const content = agreement && typeof agreement === 'object' && Object.prototype.hasOwnProperty.call(agreement, 'content') ? String(agreement.content || '') : undefined;
+      const page = agreementPageHtml(template, content, target.filePath, !currentPage);
+      if (currentPage && page === template) continue;
       const repositoryPath = currentPage?.repositoryPath || (templatePage.repositoryPath.startsWith('docs/') ? `docs/${target.filePath}` : target.filePath);
       const body = {
         message: `${content ? '更新' : '生成'}${label}页面`,
@@ -248,9 +245,9 @@
     AGREEMENT_FIELDS.forEach(([key, label]) => {
       const value = input?.agreements?.[key];
       const url = typeof value === 'object' && value ? String(value.url || '').trim() : String(value || '').trim();
-      const content = typeof value === 'object' && value ? String(value.content || '') : '';
       if (url && !/^https?:\/\//i.test(url)) throw new Error(`${label}链接需以 http:// 或 https:// 开头`);
-      agreements[key] = { url, content };
+      agreements[key] = { url };
+      if (value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'content')) agreements[key].content = String(value.content || '');
     });
     return { id: String(input?.id || randomId()), name, agreements };
   }
@@ -264,6 +261,16 @@
     const result = await writeDirectory(connection, document, sha, index >= 0 ? '更新主体协议入口' : '创建主体');
     if (connectionId) cacheApps(connectionId, await listApps(connection));
     return { ...result, subject, subjects: document.subjects };
+  }
+
+  async function getAgreementPage(connection, key, url) {
+    const target = agreementPageTarget(url, key);
+    if (!target) throw new Error('请使用主体专属的 GitHub Pages 协议链接');
+    const currentPage = await readPagesFile(connection, target.repository, target.filePath);
+    const fileName = { userAgreement: 'user-agreement.html', technicalSupport: 'technical-support.html', privacyPolicy: 'privacy-policy.html', membershipAgreement: 'membership-agreement.html' }[key];
+    const page = currentPage || await readPagesFile(connection, target.repository, `legal/${fileName}`);
+    if (!page?.payload?.content) throw new Error('协议页面不存在，无法读取');
+    return { html: fromBase64(page.payload.content), url: currentPage ? url : `https://${target.repository.split('/')[0]}.github.io/${target.repository.split('/')[1]}/legal/${fileName}` };
   }
 
   async function saveAgreementHtml(connection, key, url, content) {
@@ -627,6 +634,7 @@
       return document.subjects || [];
     },
     saveSubject: async (connectionId, input) => saveSubject(getConnection(readState(), connectionId), input, connectionId),
+    getAgreementPage: async (connectionId, key, url) => getAgreementPage(getConnection(readState(), connectionId), key, url),
     saveAgreementPage: async (connectionId, key, url, content) => saveAgreementHtml(getConnection(readState(), connectionId), key, url, content),
     exportConnections,
     importConnections,

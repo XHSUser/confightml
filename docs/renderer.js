@@ -97,7 +97,10 @@
     agreementEditorForm: $('#agreementEditorForm'),
     agreementEditorTitle: $('#agreementEditorTitle'),
     agreementEditorUrl: $('#agreementEditorUrl'),
-    agreementEditorContent: $('#agreementEditorContent'),
+    agreementEditorFrame: $('#agreementEditorFrame'),
+    agreementEditorLoading: $('#agreementEditorLoading'),
+    agreementEditorSave: $('#agreementEditorSave'),
+    agreementPreviewFrame: $('#agreementPreviewFrame'),
     agreementEditorToolbar: $('#agreementEditorToolbar'),
     agreementEditorError: $('#agreementEditorError'),
     createVersionModal: $('#createVersionModal'),
@@ -139,6 +142,11 @@
     loadingText: $('#loadingText'),
     toast: $('#toast')
   };
+
+  const agreementEditor = new window.AgreementEditor(ui.agreementEditorFrame);
+  const agreementPreview = new window.AgreementEditor(ui.agreementPreviewFrame);
+  let agreementEditorSequence = 0;
+  let agreementPreviewSequence = 0;
 
   const state = {
     connections: [],
@@ -230,6 +238,16 @@
 
   function closeModal(element) {
     element.hidden = true;
+    if (element === ui.agreementEditorModal) {
+      agreementEditorSequence += 1;
+      agreementEditor.clear();
+    }
+    if (element === ui.previewModal) {
+      agreementPreviewSequence += 1;
+      agreementPreview.clear();
+      ui.agreementPreviewFrame.hidden = true;
+      ui.previewContent.hidden = false;
+    }
   }
 
   function renderConnectionSelect() {
@@ -332,30 +350,16 @@
     return sources;
   }
 
-  async function fetchAgreementContent(key, url) {
-    let lastStatus = '';
-    for (const source of agreementFetchSources(key, url)) {
-      try {
-        // Subject pages are the source of truth. Bypass browser/CDN copies so
-        // editing and preview always reflect the latest committed HTML.
-        const requestUrl = new URL(source);
-        requestUrl.searchParams.set('_config_ts', String(Date.now()));
-        const response = await fetch(requestUrl.href, {
-          cache: 'no-store',
-          headers: { Accept: 'text/html', 'Cache-Control': 'no-cache' }
-        });
-        if (!response.ok) { lastStatus = ` (${response.status})`; continue; }
-        const html = await response.text();
-        const parsed = new DOMParser().parseFromString(html, 'text/html');
-        const content = parsed.querySelector('.content') || parsed.querySelector('article') || parsed.body;
-        const contentHtml = content?.innerHTML?.trim() || '';
-        const contentText = content?.textContent?.trim() || '';
-        if (contentHtml && !['正在加载协议内容…', '协议内容读取失败'].includes(contentText)) return contentHtml;
-      } catch {
-        // Try the next source, including the shared default page.
-      }
+  async function fetchAgreementPage(key, url) {
+    const connection = activeConnection();
+    if (window.desktopAPI.getAgreementPage && connection) {
+      return window.desktopAPI.getAgreementPage(connection.id, key, url);
     }
-    throw new Error(`协议页面读取失败${lastStatus}`);
+    const requestUrl = new URL(url);
+    requestUrl.searchParams.set('_config_ts', String(Date.now()));
+    const response = await fetch(requestUrl.href, { cache: 'no-store', headers: { Accept: 'text/html' } });
+    if (!response.ok) throw new Error(`协议页面读取失败 (${response.status})`);
+    return { html: await response.text(), url };
   }
 
   function saveAgreementUrlEditor(event) {
@@ -394,73 +398,72 @@
     };
   }
 
+  function setAgreementEditorBusy(busy) {
+    ui.agreementEditorSave.disabled = busy;
+    ui.agreementEditorToolbar.querySelectorAll('button').forEach((button) => { button.disabled = busy; });
+    ui.agreementEditorFrame.setAttribute('aria-busy', String(busy));
+  }
+
   async function openAgreementEditor(key) {
-    const label = AGREEMENT_FIELDS.find(([field]) => field === key)?.[1] || '协议';
+    const sequence = ++agreementEditorSequence;
     editingAgreementKey = key;
-    ui.agreementEditorError.textContent = '';
-    ui.agreementEditorTitle.textContent = `编辑${label}`;
+    const label = AGREEMENT_FIELDS.find(([field]) => field === key)?.[1] || '协议';
     const url = agreementInput(key)?.value.trim() || '';
+    ui.agreementEditorTitle.textContent = `编辑${label}`;
     ui.agreementEditorUrl.value = url;
+    ui.agreementEditorError.textContent = '';
+    ui.agreementEditorLoading.textContent = '正在读取网页…';
+    ui.agreementEditorLoading.hidden = false;
+    agreementEditor.clear();
+    setAgreementEditorBusy(true);
     openModal(ui.agreementEditorModal);
     if (!url) {
-      ui.agreementEditorContent.innerHTML = '';
+      ui.agreementEditorLoading.textContent = '请先填写协议链接';
       return;
     }
-    ui.agreementEditorContent.innerHTML = '<p>正在读取协议内容…</p>';
     try {
-      ui.agreementEditorContent.innerHTML = agreementContentHtml(await fetchAgreementContent(key, url));
+      const page = await fetchAgreementPage(key, url);
+      if (sequence !== agreementEditorSequence) return;
+      await agreementEditor.load(page.html, page.url || url);
+      if (sequence !== agreementEditorSequence) return;
+      ui.agreementEditorLoading.hidden = true;
+      setAgreementEditorBusy(false);
     } catch (error) {
-      ui.agreementEditorContent.innerHTML = '';
+      if (sequence !== agreementEditorSequence) return;
+      ui.agreementEditorLoading.textContent = '网页读取失败，请关闭后重试';
       showError(ui.agreementEditorError, error);
     }
   }
 
-  function sanitiseAgreementHtml(value) {
-    const template = document.createElement('template');
-    template.innerHTML = String(value || '');
-    template.content.querySelectorAll('script, style, iframe, object, embed, form').forEach((node) => node.remove());
-    template.content.querySelectorAll('*').forEach((node) => {
-      [...node.attributes].forEach((attribute) => {
-        if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name);
-        if (['href', 'src'].includes(attribute.name) && /^javascript:/i.test(attribute.value)) node.removeAttribute(attribute.name);
-      });
-    });
-    return template.innerHTML;
-  }
-
-  function agreementContentHtml(value) {
-    const content = String(value || '');
-    if (!content) return '';
-    if (/<[a-z][\s\S]*>/i.test(content)) return sanitiseAgreementHtml(content);
-    return escapeHtml(content).replace(/\r?\n/g, '<br>');
-  }
-
   function handleAgreementEditorToolbar(event) {
     const button = event.target.closest('[data-editor-command]');
-    if (!button) return;
+    if (!button || button.disabled) return;
     event.preventDefault();
-    ui.agreementEditorContent.focus();
     let value = button.dataset.editorValue || null;
     if (button.dataset.editorCommand === 'createLink') {
       value = window.prompt('请输入链接地址', 'https://');
       if (!value) return;
       if (!/^https?:\/\//i.test(value)) return showError(ui.agreementEditorError, new Error('链接需以 http:// 或 https:// 开头'));
     }
-    document.execCommand(button.dataset.editorCommand, false, value);
+    agreementEditor.command(button.dataset.editorCommand, value);
   }
 
   async function saveAgreementEditor(event) {
     event.preventDefault();
-    if (!editingAgreementKey) return;
-    const url = agreementInput(editingAgreementKey)?.value.trim() || '';
+    if (!editingAgreementKey || ui.agreementEditorSave.disabled) return;
+    const key = editingAgreementKey;
+    const url = ui.agreementEditorUrl.value.trim();
     if (!url) return showError(ui.agreementEditorError, new Error('请先填写协议链接'));
-    const content = sanitiseAgreementHtml(ui.agreementEditorContent.innerHTML);
+    setAgreementEditorBusy(true);
+    ui.agreementEditorError.textContent = '';
     try {
-      await request(() => window.desktopAPI.saveAgreementPage(activeConnection().id, editingAgreementKey, url, content), '正在保存协议 HTML…');
-      agreementDraft[editingAgreementKey] = '';
+      const content = agreementEditor.content();
+      await request(() => window.desktopAPI.saveAgreementPage(activeConnection().id, key, url, content), '正在保存协议 HTML…');
+      agreementDraft[key] = '';
       closeModal(ui.agreementEditorModal);
       showToast('协议 HTML 已保存');
     } catch (error) { showError(ui.agreementEditorError, error); }
+    finally { if (!ui.agreementEditorModal.hidden) setAgreementEditorBusy(false); }
   }
 
   function defaultAgreementUrl(key, pathName = '') {
@@ -567,14 +570,17 @@
   }
 
   async function previewAgreement(key, url) {
+    const sequence = ++agreementPreviewSequence;
     try {
-      const content = await fetchAgreementContent(key, url);
-      if (!content) throw new Error('协议内容为空，请先保存协议内容');
+      const page = await request(() => fetchAgreementPage(key, url), '正在读取协议网页…');
+      if (sequence !== agreementPreviewSequence) return;
       const label = AGREEMENT_FIELDS.find(([field]) => field === key)?.[1] || '协议';
       ui.previewModal.querySelector('.eyebrow').textContent = 'AGREEMENT PREVIEW';
       ui.previewModal.querySelector('h2').textContent = `${label} · 预览`;
-      ui.previewContent.innerHTML = sanitiseAgreementHtml(agreementContentHtml(content));
+      ui.previewContent.hidden = true;
+      ui.agreementPreviewFrame.hidden = false;
       openModal(ui.previewModal);
+      await agreementPreview.load(page.html, page.url || url, false);
     } catch (error) { showError(ui.subjectError, error); }
   }
 
@@ -1593,6 +1599,7 @@
   ui.subjectForm.addEventListener('click', handleAgreementAction);
   ui.agreementUrlForm.addEventListener('submit', saveAgreementUrlEditor);
   ui.agreementEditorForm.addEventListener('submit', saveAgreementEditor);
+  ui.agreementEditorToolbar.addEventListener('mousedown', (event) => { if (event.target.closest('button')) event.preventDefault(); });
   ui.agreementEditorToolbar.addEventListener('click', handleAgreementEditorToolbar);
   ui.deleteConnectionBtn.addEventListener('click', deleteConnection);
   ui.newConnectionBtn.addEventListener('click', () => openConnectionModal());

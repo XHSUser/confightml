@@ -2,13 +2,13 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://itunes.apple.com; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://itunes.apple.com; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; frame-src 'self'; script-src 'self';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>配置平台</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css" />
+  <link rel="stylesheet" href="workspace.css?v=20261210-1" />
 </head>
 <body>
   <div class="app-shell">
@@ -242,14 +242,28 @@
   </div>
 
   <div class="modal-backdrop" id="agreementEditorModal" hidden>
-    <div class="modal large-modal agreement-editor-modal">
-      <div class="modal-header"><div><div class="eyebrow">AGREEMENT CONTENT</div><h2 id="agreementEditorTitle">编辑协议</h2></div><button class="close-button" data-close-modal="agreementEditorModal">×</button></div>
-      <p class="modal-description">修改协议正文后点击保存，内容会跟随主体协议配置同步到 GitHub。</p>
+    <div class="modal large-modal agreement-editor-modal" role="dialog" aria-modal="true" aria-labelledby="agreementEditorTitle">
+      <div class="modal-header"><h2 id="agreementEditorTitle">编辑协议</h2><button type="button" class="close-button" data-close-modal="agreementEditorModal" aria-label="关闭协议编辑">×</button></div>
       <form id="agreementEditorForm">
         <label class="field"><span>协议链接</span><input id="agreementEditorUrl" type="url" readonly /></label>
-        <label class="field"><span>协议内容</span><span class="agreement-editor-toolbar" id="agreementEditorToolbar" role="toolbar" aria-label="协议格式工具"><button type="button" data-editor-command="formatBlock" data-editor-value="p" title="正文">正文</button><button type="button" data-editor-command="formatBlock" data-editor-value="h2" title="标题">标题</button><button type="button" data-editor-command="bold" title="加粗"><strong>B</strong></button><button type="button" data-editor-command="italic" title="斜体"><em>I</em></button><button type="button" data-editor-command="insertUnorderedList" title="无序列表">列表</button><button type="button" data-editor-command="insertOrderedList" title="有序列表">编号</button><button type="button" data-editor-command="createLink" title="插入链接">链接</button><button type="button" data-editor-command="removeFormat" title="清除格式">清除</button></span><div id="agreementEditorContent" class="agreement-content-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="请输入协议内容"></div></label>
-        <div class="form-error" id="agreementEditorError"></div>
-        <div class="modal-actions"><button type="button" class="button ghost" data-close-modal="agreementEditorModal">取消</button><button type="submit" class="button primary">保存内容</button></div>
+        <div class="agreement-editor-toolbar" id="agreementEditorToolbar" role="toolbar" aria-label="协议格式工具">
+          <button type="button" data-editor-command="undo" title="撤销">撤销</button>
+          <button type="button" data-editor-command="redo" title="重做">重做</button>
+          <button type="button" data-editor-command="formatBlock" data-editor-value="p" title="正文">正文</button>
+          <button type="button" data-editor-command="formatBlock" data-editor-value="h2" title="二级标题">标题</button>
+          <button type="button" data-editor-command="bold" title="加粗" aria-label="加粗"><strong>B</strong></button>
+          <button type="button" data-editor-command="italic" title="斜体" aria-label="斜体"><em>I</em></button>
+          <button type="button" data-editor-command="insertUnorderedList" title="无序列表">列表</button>
+          <button type="button" data-editor-command="insertOrderedList" title="有序列表">编号</button>
+          <button type="button" data-editor-command="createLink" title="插入链接">链接</button>
+          <button type="button" data-editor-command="removeFormat" title="清除所选文字格式">清除格式</button>
+        </div>
+        <div class="agreement-editor-stage">
+          <div class="agreement-editor-loading" id="agreementEditorLoading" role="status">正在读取网页…</div>
+          <iframe id="agreementEditorFrame" class="agreement-content-editor" title="协议网页编辑区" sandbox="allow-same-origin"></iframe>
+        </div>
+        <div class="form-error" id="agreementEditorError" role="alert"></div>
+        <div class="modal-actions"><button type="button" class="button ghost" data-close-modal="agreementEditorModal">取消</button><button type="submit" class="button primary" id="agreementEditorSave" disabled>保存内容</button></div>
       </form>
     </div>
   </div>
@@ -297,6 +311,7 @@
     <div class="modal preview-modal">
       <div class="modal-header"><div><div class="eyebrow">PREVIEW</div><h2>配置预览</h2></div><button class="close-button" data-close-modal="previewModal">×</button></div>
       <pre id="previewContent" class="preview-content"></pre>
+      <iframe id="agreementPreviewFrame" class="agreement-preview-frame" title="协议网页预览" sandbox="allow-same-origin" hidden></iframe>
       <div class="modal-actions"><button type="button" class="button primary" data-close-modal="previewModal">完成</button></div>
     </div>
   </div>
@@ -305,8 +320,10 @@
   <div class="loading-overlay" id="loadingOverlay" hidden>
     <div class="loading-card"><span class="spinner"></span><span id="loadingText">正在处理…</span></div>
   </div>
+  <script src="agreement-page.js?v=20261210-1"></script>
+  <script src="agreement-editor.js?v=20261210-1"></script>
   <script src="config-json.js?v=20261113-5"></script>
-  <script src="mobile-api.js?v=20261113-5"></script>
-  <script src="renderer.js?v=20261113-5"></script>
+  <script src="mobile-api.js?v=20261210-1"></script>
+  <script src="renderer.js?v=20261210-1"></script>
 </body>
 </html>

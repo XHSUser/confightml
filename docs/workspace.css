@@ -568,3 +568,27 @@ body { background-color: var(--color-paper); }
   .editor-footer { padding-left: calc(var(--space-sm) + 92px); }
   .editor-footer-toggle { left: var(--space-sm); bottom: calc(var(--space-sm) + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
 }
+
+
+/* Agreement pages retain their own CSS inside isolated documents. */
+.agreement-editor-modal { width: min(1100px, 100%); }
+.agreement-editor-modal #agreementEditorForm { display: grid; gap: var(--space-sm); }
+.agreement-editor-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin: 0; }
+.agreement-editor-toolbar button { min-height: 40px; white-space: nowrap; }
+.agreement-editor-toolbar button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.agreement-editor-toolbar button:active { background: var(--color-paper-2); }
+.agreement-editor-toolbar button:disabled { opacity: .45; cursor: default; }
+.agreement-editor-stage { position: relative; min-width: 0; overflow: hidden; border: var(--rule-width) solid var(--color-control-rule); border-radius: var(--radius-control); background: var(--color-surface); }
+.agreement-editor-stage:focus-within { border-color: var(--color-focus); }
+.agreement-editor-stage .agreement-content-editor,
+.agreement-preview-frame { display: block; width: 100%; height: min(60dvh, 680px); min-height: 320px; margin: 0; padding: 0; border: 0; border-radius: 0; resize: none; background: var(--color-surface); }
+.agreement-preview-frame { margin-top: var(--space-md); border: var(--rule-width) solid var(--color-rule); }
+.agreement-preview-frame[hidden] { display: none; }
+.agreement-editor-loading { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: var(--space-md); text-align: center; color: var(--color-ink-2); background: var(--color-surface); }
+.agreement-editor-loading[hidden] { display: none; }
+@media (max-width: 600px) {
+  .agreement-editor-modal { padding: var(--space-sm); }
+  .agreement-editor-toolbar { gap: var(--space-2xs); }
+  .agreement-editor-toolbar button { padding-inline: var(--space-xs); }
+  .agreement-editor-stage .agreement-content-editor, .agreement-preview-frame { height: 52dvh; min-height: 260px; }
+}
