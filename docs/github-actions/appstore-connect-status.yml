@@ -1,7 +1,10 @@
 # Config Platform App Store Connect Status v1
 name: Config Platform App Store Status
-run-name: "App Store status · ${{ inputs.request_id }}"
+run-name: "App Store status · ${{ inputs.request_id || format('daily-{0}', github.run_id) }}"
 on:
+  schedule:
+    # 23:00 UTC = 07:00 Asia/Shanghai the following day.
+    - cron: '0 23 * * *'
   workflow_dispatch:
     inputs:
       request_id:
@@ -37,8 +40,8 @@ jobs:
       - id: prepare
         env:
           ASC_REQUEST_ID: ${{ inputs.request_id }}
-          ASC_TARGETS: ${{ inputs.targets }}
-          ASC_MODE: ${{ inputs.mode }}
+          ASC_TARGETS: ${{ inputs.targets || '[]' }}
+          ASC_MODE: ${{ inputs.mode || 'status' }}
           ASC_SUBJECT_ID: ${{ inputs.subject_id }}
         run: python3 .github/scripts/config_platform_appstore.py prepare
       - uses: actions/upload-artifact@v4
@@ -88,8 +91,8 @@ jobs:
       - name: Save query results
         env:
           ASC_REQUEST_ID: ${{ inputs.request_id }}
-          ASC_TARGETS: ${{ inputs.targets }}
-          ASC_MODE: ${{ inputs.mode }}
+          ASC_TARGETS: ${{ inputs.targets || '[]' }}
+          ASC_MODE: ${{ inputs.mode || 'status' }}
           ASC_SUBJECT_ID: ${{ inputs.subject_id }}
         run: |
           git config user.name 'github-actions[bot]'

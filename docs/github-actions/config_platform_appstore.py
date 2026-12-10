@@ -46,6 +46,9 @@ def targets():
 
 def request_id():
     value = os.environ.get('ASC_REQUEST_ID', '')
+    if not value and os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
+        # Both prepare and collect derive the same identifier, including workflow reruns.
+        value = 'scheduled-' + os.environ.get('GITHUB_RUN_ID', '') + '-' + os.environ.get('GITHUB_RUN_ATTEMPT', '1')
     if not re.fullmatch(r'[a-zA-Z0-9-]{16,80}', value):
         raise ValueError('Invalid request identifier')
     return value
