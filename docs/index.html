@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css?v=20261210-13" />
+  <link rel="stylesheet" href="workspace.css?v=20261210-14" />
 </head>
 <body>
   <div class="app-shell">
@@ -22,11 +22,13 @@
             <span class="offline">未上线 <strong id="headerOfflineCount">0</strong></span>
           </div>
         </div>
+        <div class="header-primary-actions">
         <button type="button" class="button secondary status-changes-button" id="openStatusChangesBtn" aria-label="查看状态变化">状态变化 <span id="statusChangesCount" hidden>0</span></button>
         <button class="button ghost brand-subject-button" id="manageSubjectsBtn">主体管理</button>
+        <button type="button" class="button secondary" id="fetchAppStatusesBtn">获取 App 状态</button>
+        </div>
       </div>
       <div class="topbar-actions">
-        <button type="button" class="button secondary" id="fetchAppStatusesBtn">获取 App 状态</button>
         <div class="connection-summary">
           <span class="status-dot"></span>
           <select id="connectionSelect" aria-label="选择连接配置"></select>
@@ -52,10 +54,6 @@
           <div class="subject-toolbar">
             <label class="field subject-select-field"><span>筛选主体</span><select id="subjectSelect" aria-label="选择主体"><option value="__all__">全部主体</option></select></label>
             <button type="button" class="text-button" id="openAgreementsBtn">协议入口</button>
-          </div>
-          <div class="app-search-wrap">
-            <span class="search-icon">⌕</span>
-            <input id="appSearch" type="search" placeholder="搜索应用" autocomplete="off" />
           </div>
           <div class="app-list" id="appList">
             <div class="empty-state compact"><div class="empty-icon" aria-hidden="true">⌁</div><p>连接配置后显示应用</p></div>
@@ -358,11 +356,11 @@
   <div class="loading-overlay" id="loadingOverlay" hidden>
     <div class="loading-card"><span class="spinner"></span><span id="loadingText">正在处理…</span></div>
   </div>
-  <script src="agreement-page.js?v=20261210-13"></script>
-  <script src="agreement-editor.js?v=20261210-13"></script>
+  <script src="agreement-page.js?v=20261210-14"></script>
+  <script src="agreement-editor.js?v=20261210-14"></script>
   <script src="config-json.js?v=20261113-5"></script>
-  <script src="mobile-api.js?v=20261210-13"></script>
-  <script src="appstore-connect.js?v=20261210-13"></script>
-  <script src="renderer.js?v=20261210-13"></script>
+  <script src="mobile-api.js?v=20261210-14"></script>
+  <script src="appstore-connect.js?v=20261210-14"></script>
+  <script src="renderer.js?v=20261210-14"></script>
 </body>
 </html>

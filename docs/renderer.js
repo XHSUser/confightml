@@ -11,7 +11,6 @@
     connectionSelect: $('#connectionSelect'),
     manageConnectionsBtn: $('#manageConnectionsBtn'),
     repoCaption: $('#repoCaption'),
-    appSearch: $('#appSearch'),
     appList: $('#appList'),
     appListPanel: $('#appListPanel'),
     toggleAppListBtn: $('#toggleAppListBtn'),
@@ -594,12 +593,10 @@
 
   function renderAppList() {
     window.appStoreConnect.renderTotals();
-    const keyword = ui.appSearch.value.trim().toLowerCase();
     const filtered = state.apps.filter((app) => {
       const subjectMatch = !state.activeSubjectId || state.activeSubjectId === ALL_SUBJECTS
         || (state.activeSubjectId === UNASSIGNED_SUBJECT ? !app.subjectId : app.subjectId === state.activeSubjectId);
-      const keywordMatch = !keyword || `${app.name} ${app.fileName}`.toLowerCase().includes(keyword);
-      return subjectMatch && keywordMatch;
+      return subjectMatch;
     });
     ui.appCount.textContent = `${filtered.length} / ${state.apps.length} 个应用`;
     if (!filtered.length) {
@@ -1702,7 +1699,6 @@
     openApp: (path) => openApp(path)
   });
   ui.refreshAppsBtn.addEventListener('click', () => loadApps());
-  ui.appSearch.addEventListener('input', renderAppList);
   ui.appList.addEventListener('click', (event) => { const item = event.target.closest('[data-app-path]'); if (item) openApp(item.dataset.appPath); });
   ui.backToAppsBtn.addEventListener('click', () => showAppsHome());
   ui.toggleEditorFooterBtn.addEventListener('click', toggleEditorFooter);

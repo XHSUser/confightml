@@ -868,3 +868,22 @@ body { background-color: var(--color-paper); }
   .modal-actions { flex-wrap: wrap; gap: var(--space-xs); }
   .toast { left: var(--space-sm); right: var(--space-sm); bottom: calc(var(--space-sm) + env(safe-area-inset-bottom)); max-width: none; }
 }
+
+/* Keep primary account actions together and leave more room for app rows. */
+.header-primary-actions { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
+.header-primary-actions .brand-subject-button { margin-left: 0; }
+.sidebar-footer { min-height: 26px; padding-top: 0; padding-bottom: 0; }
+.sidebar-footer .text-button { min-height: 24px; padding-block: 0; line-height: 24px; }
+@media (max-width: 900px) {
+  .topbar .brand { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: var(--space-xs) var(--space-sm); }
+  .topbar .brand-mark { grid-column: 1; grid-row: 1; }
+  .topbar .brand > div:nth-child(2) { grid-column: 2; grid-row: 1; }
+  .topbar .header-primary-actions { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--space-xs); }
+  .topbar .header-primary-actions > .button { width: 100%; min-width: 0; padding-inline: var(--space-2xs); font-size: var(--text-sm); white-space: nowrap; }
+  .topbar .header-primary-actions .status-changes-button { grid-column: 1; grid-row: 1; gap: var(--space-2xs); }
+  .topbar .header-primary-actions .brand-subject-button { grid-column: 2; grid-row: 1; }
+  .header-primary-actions #fetchAppStatusesBtn { grid-column: 3; grid-row: 1; }
+  .status-changes-button span { min-width: 0; }
+  .sidebar-footer { flex-basis: auto; min-height: 26px; padding-top: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .sidebar-footer .text-button { min-height: 24px; }
+}
