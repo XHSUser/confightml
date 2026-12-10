@@ -958,3 +958,12 @@ body { background-color: var(--color-paper); }
   .app-detail-active .switch-row-actions .row-action { width: 28px; height: 32px; }
   .raw-action-buttons { display: inline-flex; align-items: center; gap: var(--space-xs); }
 }
+
+/* Save stays outside the scroll container so it remains reachable at every offset. */
+.editor-footer { gap: var(--space-xs); }
+.editor-footer > #saveAppBottomBtn { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 900px) {
+  .app-detail-active .editor-footer { flex-wrap: nowrap; gap: var(--space-xs); }
+  .app-detail-active .editor-footer > .request-tools { flex: 1 1 0; width: 0; min-width: 0; padding-right: 0; }
+  .app-detail-active .editor-footer > #saveAppBottomBtn { align-self: center; height: 36px; min-height: 36px; padding-inline: var(--space-xs); font-size: var(--text-xs); }
+}
