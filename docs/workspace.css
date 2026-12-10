@@ -899,6 +899,7 @@ body { background-color: var(--color-paper); }
   .topbar .header-release-counts > span { gap: var(--space-3xs); padding: var(--space-3xs) var(--space-2xs); }
   .topbar .header-primary-actions { grid-column: 1 / -1; grid-row: 2; }
   .topbar .button { height: 34px; min-height: 34px; padding-block: 0; white-space: nowrap; }
+  .topbar .header-primary-actions > :is(#openStatusChangesBtn, #manageSubjectsBtn, #fetchAppStatusesBtn) { display: inline-flex; align-items: center; justify-content: center; align-self: center; height: 34px; min-height: 34px; max-height: 34px; padding-block: 0; line-height: 1; }
   .topbar .topbar-actions { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2xs); width: 100%; min-width: 0; align-self: start; }
   .topbar-actions .connection-summary { grid-column: 1; grid-row: 1; width: 100%; height: 34px; min-width: 0; padding-inline: var(--space-2xs); gap: 0; }
   .topbar-actions .connection-summary select { height: 100%; min-width: 0; padding-inline: 0; }
