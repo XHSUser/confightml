@@ -8,6 +8,9 @@
   let detailApp;
   let fetching = false;
   const hydration = new Map();
+  const catalogCache = new Map();
+  const CATALOG_CACHE_PREFIX = 'config-platform.asc-catalog.v1:';
+  let cacheWarningShown = false;
   const $ = (id) => document.getElementById(id);
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const states = {
@@ -33,6 +36,51 @@
     for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
     return btoa(binary);
   };
+
+  const catalogKey = (connection, subjectId, environment) => CATALOG_CACHE_PREFIX + JSON.stringify([repository(connection), subjectId, environment]);
+  const catalogApps = (apps) => (Array.isArray(apps) ? apps : []).filter((app) => app && /^\d+$/.test(app.appId) && typeof app.bundleId === 'string' && app.bundleId).map((app) => ({ appId: String(app.appId), bundleId: app.bundleId, name: String(app.name || app.appId) }));
+
+  function cachedCatalog(connection, subjectId, environment) {
+    const key = catalogKey(connection, subjectId, environment);
+    if (catalogCache.has(key)) return catalogCache.get(key);
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      if (saved?.subjectId === subjectId && saved.environment === environment && saved.checkedAt && Array.isArray(saved.apps)) {
+        saved.apps = catalogApps(saved.apps);
+        catalogCache.set(key, saved);
+        return saved;
+      }
+    } catch { /* A missing or damaged local entry can be fetched again. */ }
+    return null;
+  }
+
+  function rememberCatalog(connection, result) {
+    if (!result?.subjectId || !result.environment || !result.checkedAt || !Array.isArray(result.apps)) return null;
+    const previous = cachedCatalog(connection, result.subjectId, result.environment);
+    if (previous && Date.parse(previous.lastAttemptAt || previous.checkedAt) > Date.parse(result.lastAttemptAt || result.checkedAt)) return previous;
+    const keepPrevious = result.error && previous && Date.parse(previous.checkedAt) > Date.parse(result.checkedAt);
+    const saved = { subjectId: result.subjectId, environment: result.environment, checkedAt: keepPrevious ? previous.checkedAt : result.checkedAt, lastAttemptAt: result.lastAttemptAt || result.checkedAt, error: result.error || '', apps: keepPrevious ? previous.apps : catalogApps(result.apps) };
+    const key = catalogKey(connection, saved.subjectId, saved.environment);
+    catalogCache.set(key, saved);
+    try { localStorage.setItem(key, JSON.stringify(saved)); }
+    catch {
+      if (!cacheWarningShown) {
+        cacheWarningShown = true;
+        context.notify('浏览器本地存储不可用，账号应用列表暂存于本次页面', 'error');
+      }
+    }
+    return saved;
+  }
+
+  function applyCatalogs(connection, catalogs) {
+    for (const result of Object.values(catalogs || {})) {
+      const saved = rememberCatalog(connection, result);
+      if (saved && picker && !picker.loading && repository(picker.connection) === repository(connection) && picker.subjectId === saved.subjectId && picker.environment === saved.environment) {
+        Object.assign(picker, { apps: saved.apps, checkedAt: saved.checkedAt, lastError: saved.error, loaded: true });
+        renderAccountApps();
+      }
+    }
+  }
 
   async function github(connection, method, path, body) {
     let response;
@@ -96,6 +144,7 @@
 
   function applyResults(connection, result) {
     for (const [path, item] of Object.entries(result.apps || {})) snapshots.set(`${repository(connection)}:${path}`, item);
+    applyCatalogs(connection, result.catalogs);
     if (repository(connection) === repository()) repaint();
   }
 
@@ -106,12 +155,12 @@
     const repo = repository(connection);
     if (hydration.has(repo)) return hydration.get(repo);
     const task = (async () => {
-      try {
-        const saved = await file(connection, '.appstore-connect/latest.json');
-        if (saved?.content) applyResults(connection, JSON.parse(decode(saved.content)));
-      } catch (error) {
-        if (repository(connection) === repository()) showNotice(`读取上次状态失败：${error.message}`);
-      }
+      const results = await Promise.allSettled([
+        file(connection, '.appstore-connect/latest.json').then((saved) => { if (saved?.content) applyResults(connection, JSON.parse(decode(saved.content))); }),
+        file(connection, '.appstore-connect/catalogs/latest.json').then((saved) => { if (saved?.content) applyCatalogs(connection, JSON.parse(decode(saved.content)).catalogs); })
+      ]);
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed && repository(connection) === repository()) showNotice(`读取上次查询结果失败：${failed.reason.message}`);
     })();
     hydration.set(repo, task);
     try { await task; } finally { hydration.delete(repo); }
@@ -125,14 +174,14 @@
 
   const delay = (duration) => new Promise((resolve) => setTimeout(resolve, duration));
 
-  async function refresh(apps = context.apps()) {
+  async function refresh(apps = context.apps(), allSubjects = false) {
     if (fetching) return;
     const connection = context.connection();
     if (!connection) { context.notify('请先配置 GitHub 连接', 'error'); return; }
-    if (!apps.length) { context.notify('当前没有应用', 'error'); return; }
-    if (!apps.some((app) => environment(app))) { context.notify('请先在主体设置中填写 GitHub Environment', 'error'); return; }
+    if (!allSubjects && !apps.length) { context.notify('当前没有应用', 'error'); return; }
+    if (!(allSubjects ? context.subjects().some((subject) => subject.appStoreConnect?.environment) : apps.some((app) => environment(app)))) { context.notify('请先在主体设置中填写 GitHub Environment', 'error'); return; }
     const paths = [...new Set(apps.map(basePath).filter(Boolean))];
-    const serialized = JSON.stringify(paths);
+    const serialized = JSON.stringify(allSubjects ? [] : paths);
     if (serialized.length > 60000) { context.notify('应用数量过多，请在详情中单独获取', 'error'); return; }
     fetching = true;
     const button = $('fetchAppStatusesBtn');
@@ -142,6 +191,7 @@
     const requestId = crypto.randomUUID();
     let runUrl = `https://github.com/${connection.repo}/actions/workflows/${WORKFLOW}`;
     try {
+      await ensureWorkflow(connection);
       let workflow;
       try { workflow = await github(connection, 'GET', `/actions/workflows/${WORKFLOW}`); }
       catch (error) {
@@ -163,8 +213,11 @@
           if (payload.requestId !== requestId) throw new Error('查询结果标识不匹配，请重试');
           applyResults(connection, payload);
           const failed = paths.filter((path) => payload.apps?.[path]?.error || !payload.apps?.[path]).length;
-          showNotice(failed ? `获取完成，${failed} 个应用失败；可在详情中查看原因` : '', runUrl);
-          context.notify(failed ? `获取完成，${failed} 个应用失败` : 'App 状态已获取', failed ? 'error' : undefined);
+          const subjectIds = new Set(allSubjects ? context.subjects().map((subject) => subject.id) : apps.map((app) => app.subjectId));
+          const catalogFailed = [...subjectIds].filter((id) => context.subjects().some((subject) => subject.id === id && subject.appStoreConnect?.environment) && (!payload.catalogs?.[id] || payload.catalogs[id].error)).length;
+          const errors = [failed ? `${failed} 个应用状态失败` : '', catalogFailed ? `${catalogFailed} 个账号列表更新失败，保留已有缓存` : ''].filter(Boolean).join('；');
+          showNotice(errors ? `获取完成，${errors}` : '', runUrl);
+          context.notify(errors || 'App 状态已获取，账号应用列表已缓存', errors ? 'error' : undefined);
           return;
         }
         const runs = await github(connection, 'GET', `/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=50`);
@@ -233,7 +286,11 @@
     const search = $('accountAppSearch').value.trim().toLocaleLowerCase();
     const apps = picker.apps.filter((app) => `${app.name} ${app.appId} ${app.bundleId}`.toLocaleLowerCase().includes(search));
     list.innerHTML = apps.map((app) => `<button type="button" class="account-app-option" data-account-app="${escape(app.appId)}"><strong>${escape(app.name)}</strong><span>${escape(app.bundleId)}</span><span>商店 ID ${escape(app.appId)}</span></button>`).join('');
-    if (picker.loaded) pickerMessage(apps.length ? `${apps.length} 个 App` : search ? '没有匹配的 App' : '该账号没有可访问的 App');
+    if (picker.loaded) {
+      const count = apps.length ? `${apps.length} 个 App` : search ? '没有匹配的 App' : '该账号没有可访问的 App';
+      const time = picker.checkedAt ? ` · 缓存于 ${new Date(picker.checkedAt).toLocaleString()}` : '';
+      pickerMessage(`${count}${time}${picker.loading ? ' · 正在重新获取…' : picker.lastError ? ` · ${picker.lastError}，保留缓存` : ''}`, picker.lastError ? picker.runUrl : '');
+    }
   }
 
   async function loadAccountApps() {
@@ -243,12 +300,11 @@
     const current = () => picker === selected && sequence === pickerSequence && $('accountAppDialog').open && repository(selected.connection) === repository();
     const accountUnchanged = () => context.subjects().some((subject) => subject.id === selected.subjectId && subject.appStoreConnect?.environment === selected.environment);
     selected.loading = true;
-    selected.loaded = false;
-    selected.apps = [];
-    $('accountAppList').innerHTML = '';
+    selected.lastError = '';
     $('accountAppList').setAttribute('aria-busy', 'true');
     $('reloadAccountAppsBtn').disabled = true;
-    pickerMessage('正在获取账号应用…');
+    if (selected.loaded) renderAccountApps();
+    else { $('accountAppList').innerHTML = ''; pickerMessage('正在获取账号应用…'); }
     let runUrl = '';
     try {
       await ensureWorkflow(selected.connection);
@@ -276,10 +332,12 @@
         if (saved?.content) {
           const result = JSON.parse(decode(saved.content));
           if (result.requestId !== requestId || result.subjectId !== selected.subjectId || result.environment !== selected.environment) throw new Error('账号应用列表不匹配，请重新获取');
+          const cached = rememberCatalog(selected.connection, result);
+          if (cached) Object.assign(selected, { apps: cached.apps, checkedAt: cached.checkedAt, loaded: true });
           if (result.error) throw new Error(result.error);
-          selected.apps = (result.apps || []).filter((app) => /^\d+$/.test(app.appId) && typeof app.bundleId === 'string' && app.bundleId);
+          selected.apps = cached?.apps || catalogApps(result.apps);
+          selected.checkedAt = cached?.checkedAt || result.checkedAt;
           selected.loaded = true;
-          renderAccountApps();
           return;
         }
         const runs = await github(selected.connection, 'GET', `/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=50`);
@@ -293,12 +351,17 @@
       }
       if (current()) throw new Error('获取超时，请查看 Action 后重新获取');
     } catch (error) {
-      if (current()) pickerMessage(error.message, runUrl);
+      if (current()) {
+        selected.lastError = error.message;
+        selected.runUrl = runUrl;
+        if (!selected.loaded) pickerMessage(error.message, runUrl);
+      }
     } finally {
       selected.loading = false;
       if (current()) {
         $('accountAppList').setAttribute('aria-busy', 'false');
         $('reloadAccountAppsBtn').disabled = false;
+        if (selected.loaded) renderAccountApps();
       }
     }
   }
@@ -309,12 +372,16 @@
     if (!connection) return context.notify('请先配置 GitHub 连接', 'error');
     if (!subject?.appStoreConnect?.environment) return context.notify('请先在所属主体中保存 App Store Connect 账号配置', 'error');
     pickerSequence += 1;
-    picker = { connection: { ...connection }, subjectId, environment: subject.appStoreConnect.environment, onSelect, apps: [], loading: false, loaded: false };
+    const saved = cachedCatalog(connection, subjectId, subject.appStoreConnect.environment);
+    picker = { connection: { ...connection }, subjectId, environment: subject.appStoreConnect.environment, onSelect, apps: saved?.apps || [], checkedAt: saved?.checkedAt, lastError: saved?.error || '', loading: false, loaded: Boolean(saved) };
     $('accountAppTitle').textContent = `${subject.name} · 选择 App`;
     $('accountAppSearch').value = '';
     $('accountAppDialog').showModal();
     $('accountAppSearch').focus();
-    await loadAccountApps();
+    $('reloadAccountAppsBtn').disabled = false;
+    $('accountAppList').setAttribute('aria-busy', 'false');
+    if (saved) renderAccountApps();
+    else await loadAccountApps();
   }
 
   function openSubject(subject) {
@@ -346,7 +413,7 @@
         selected.onSelect(app);
       });
       $('ascAppStatus').addEventListener('click', (event) => { if (event.target.closest('#refreshAscStatus') && detailApp) void refresh([detailApp]); });
-      $('fetchAppStatusesBtn').addEventListener('click', () => void refresh());
+      $('fetchAppStatusesBtn').addEventListener('click', () => void refresh(undefined, true));
       $('ascFetchNotice').addEventListener('click', (event) => { if (event.target.closest('#dismissAscNotice')) showNotice(''); });
     },
     listMarkup, renderDetail, hydrate, openSubject, openAppPicker,

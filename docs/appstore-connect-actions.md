@@ -1,6 +1,6 @@
 # App Store Connect：手动通过 GitHub Actions 获取
 
-手机 Safari、电脑 Chrome / Edge 均使用同一网页。Apple 请求由 GitHub Actions 执行，无需自建服务器或浏览器扩展。没有定时任务，只有点击顶部“获取 App 状态”或详情“获取状态”时才触发。
+手机 Safari、电脑 Chrome / Edge 均使用同一网页。Apple 请求由 GitHub Actions 执行，无需自建服务器或浏览器扩展。没有定时任务，只有手动获取状态、首次打开无缓存的账号列表或点击“重新获取”时才触发。
 
 ## 一次配置查询流程
 
@@ -34,7 +34,7 @@ Environment 必须允许工作流所在默认分支访问。设置了 Required r
 
 ## 获取与结果
 
-- 初次进入网页默认选择“全部主体”。可以手动筛选某个主体；顶部按钮始终获取当前配置仓库中所有主体下的应用。详情按钮只获取当前应用。
+- 初次进入网页默认选择“全部主体”。可以手动筛选某个主体；顶部按钮获取当前配置仓库中所有应用的状态，同时获取每个已配置账号的完整 App 列表（包含尚未添加平台应用的主体）。详情按钮获取当前应用的状态，同时获取所属账号的 App 列表。
 - 列表显示上线状态和所属主体；详情分别显示上线状态、线上版本、最新 iOS 版本及审核状态。旧版已上线、新版被拒绝时分别展示。
 - 支持等待审核、正在审核、被拒绝、元数据被拒绝、等待开发者发布、处理上架、已上线、已下架等。新增 Apple 状态枚举显示原始代码。
 - 上线状态依据 iOS App Store 版本的 `appVersionState`，兼容旧 `appStoreState`；不是各国家地区可下载情况，也不代表 TestFlight 或内购项目审核。
@@ -51,4 +51,11 @@ Environment 必须允许工作流所在默认分支访问。设置了 Required r
 
 选择器会安装或更新本平台的查询流程。GitHub 令牌需要 Actions 读写、Contents 写入和 Workflows 写入权限。Apple 密钥仍保存在主体的 Environment Secrets；查询结果只包含应用名称、商店 ID 和包名。若 Environment 需要审批，通过选择器里的 Action 链接处理。关闭列表会停止网页等待，已启动的 Action 继续执行。
 
-账号列表通过现有工作流的 `mode=catalog` 和 `subject_id` 输入查询，结果存放在 `.appstore-connect/catalogs/runs/<request_id>.json`，保留最近 20 次，不覆盖已有 App 状态结果，也不会批量创建平台应用。
+账号列表单独刷新通过现有工作流的 `mode=catalog` 和 `subject_id` 输入查询，结果存放在 `.appstore-connect/catalogs/runs/<request_id>.json`，保留最近 20 次，不覆盖已有 App 状态结果，也不会批量创建平台应用。
+
+
+## 本地账号列表缓存
+
+获取 App 状态时，每个参与查询的主体账号都会额外读取全部 App 分页。成功列表随状态结果写回，并按配置仓库、主体 ID、GitHub Environment 分别缓存在当前浏览器的 localStorage。关闭网页后保留；打开“选择 App”时优先显示本地缓存及缓存时间，支持搜索、选择填充，也可点击“重新获取”刷新。账号配置改变后不会使用其他 Environment 的缓存。空列表同样缓存，重新获取失败保留上次成功列表。
+
+`.appstore-connect/catalogs/latest.json` 保存各主体的上次账号列表，状态查询结果也包含 `catalogs`；刷新平台读取已保存结果时会同步到本地，不触发 Apple 查询。状态查询开始前会更新本平台流程，确保已安装的旧版脚本也能获取账号列表。账号列表获取失败与 App 状态失败分别提示，不互相覆盖成功结果。

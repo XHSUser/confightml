@@ -89,6 +89,12 @@ def prepare():
         groups.setdefault(subject_id, {'subjectId': subject_id, 'environment': environment, 'apps': []})['apps'].append({
             'fileName': path, 'subjectId': subject_id,
             'packageName': app.get('packageName') or '', 'appStoreUrl': app.get('appStoreUrl') or ''})
+    if os.environ.get('ASC_MODE') != 'catalog' and not targets():
+        # Top-level refresh also includes accounts with no configured platform apps yet.
+        for subject_id, subject in subjects.items():
+            environment = str((subject.get('appStoreConnect') or {}).get('environment') or '')
+            if environment and len(environment) <= 255 and not re.search(r'[\x00-\x1f\x7f]', environment):
+                groups.setdefault(subject_id, {'subjectId': subject_id, 'environment': environment, 'apps': []})
     matrix = []
     for index, group in enumerate(groups.values()):
         matrix.append({**group, 'index': index})
@@ -198,6 +204,57 @@ def app_status(app, key_file):
             'checkedAt': now()}
 
 
+def account_catalog(subject, key_file, missing):
+    environment = subject['environment']
+    result = {'subjectId': subject['subjectId'], 'environment': environment, 'apps': [], 'lastAttemptAt': now()}
+    try:
+        if missing:
+            raise ValueError('请在 GitHub Environment “' + environment + '” 中配置 ' + '、'.join(missing))
+        path = '/v1/apps?limit=200&fields[apps]=name,bundleId,sku'
+        seen_pages, apps = set(), {}
+        while path:
+            if path in seen_pages:
+                raise ValueError('Apple 应用列表分页异常，请重新获取')
+            seen_pages.add(path)
+            payload = apple(path, jwt(key_file))
+            for app in payload.get('data', []):
+                attributes = app.get('attributes', {})
+                if app.get('id') and attributes.get('bundleId'):
+                    apps[app['id']] = {'appId': app['id'], 'name': attributes.get('name') or app['id'], 'bundleId': attributes['bundleId']}
+            path = payload.get('links', {}).get('next')
+        result.update({'apps': sorted(apps.values(), key=lambda app: (app['name'].casefold(), app['appId'])), 'checkedAt': now()})
+    except Exception as error:
+        result['error'] = str(error) if isinstance(error, ValueError) else '获取账号应用列表失败，请检查账号配置后重试'
+    return result
+
+
+def collect_catalogs(output, subjects, subject_ids):
+    latest = output / 'catalogs' / 'latest.json'
+    try:
+        previous = json.loads(latest.read_text(encoding='utf-8')).get('catalogs', {})
+    except (FileNotFoundError, ValueError):
+        previous = {}
+    incoming = {}
+    for file in OUT.glob('catalog-*.json'):
+        result = json.loads(file.read_text(encoding='utf-8'))
+        incoming[result['subjectId']] = result
+    for subject_id in subject_ids:
+        subject = subjects.get(subject_id, {})
+        environment = str((subject.get('appStoreConnect') or {}).get('environment') or '')
+        if not environment:
+            continue
+        result = incoming.get(subject_id)
+        if not result or result.get('environment') != environment:
+            result = {'subjectId': subject_id, 'environment': environment, 'apps': [], 'error': '账号应用列表未获取完成或账号已变更，请重新获取', 'lastAttemptAt': now()}
+        old = previous.get(subject_id, {})
+        if result.get('error') and old.get('checkedAt') and old.get('environment') == environment:
+            result.update({'apps': old['apps'], 'checkedAt': old['checkedAt']})
+        previous[subject_id] = result
+    previous = {key: value for key, value in previous.items() if key in subjects and value.get('environment') == (subjects[key].get('appStoreConnect') or {}).get('environment')}
+    write(latest, {'catalogs': previous})
+    return previous
+
+
 def query():
     subject = json.loads(os.environ['ASC_SUBJECT'])
     environment = subject['environment']
@@ -207,27 +264,10 @@ def query():
         key_file = Path(folder) / 'AuthKey.p8'
         key_file.write_text(os.environ.get('ASC_PRIVATE_KEY', ''), encoding='utf-8')
         key_file.chmod(0o600)
+        catalog = account_catalog(subject, key_file, missing)
+        write(OUT / f"catalog-{subject['index']}.json", catalog)
         if subject.get('mode') == 'catalog':
-            result = {'subjectId': subject['subjectId'], 'environment': environment, 'apps': [], 'checkedAt': now()}
-            try:
-                if missing:
-                    raise ValueError('请在 GitHub Environment “' + environment + '” 中配置 ' + '、'.join(missing))
-                path = '/v1/apps?limit=200&fields[apps]=name,bundleId,sku'
-                seen_pages, apps = set(), {}
-                while path:
-                    if path in seen_pages:
-                        raise ValueError('Apple 应用列表分页异常，请重新获取')
-                    seen_pages.add(path)
-                    payload = apple(path, jwt(key_file))
-                    for app in payload.get('data', []):
-                        attributes = app.get('attributes', {})
-                        if app.get('id') and attributes.get('bundleId'):
-                            apps[app['id']] = {'appId': app['id'], 'name': attributes.get('name') or app['id'], 'bundleId': attributes['bundleId']}
-                    path = payload.get('links', {}).get('next')
-                result['apps'] = sorted(apps.values(), key=lambda app: (app['name'].casefold(), app['appId']))
-            except Exception as error:
-                result['error'] = str(error) if isinstance(error, ValueError) else '获取账号应用列表失败，请检查账号配置后重试'
-            write(OUT / f"subject-{subject['index']}.json", result)
+            write(OUT / f"subject-{subject['index']}.json", catalog)
             return
         def run(app):
             path = app.get('fileName') or app.get('file')
@@ -249,17 +289,12 @@ def collect():
     identifier = request_id()
     document = directory()
     output = Path('.appstore-connect')
+    subjects = {str(item['id']): item for item in document.get('subjects', []) if isinstance(item, dict) and item.get('id')}
     if os.environ.get('ASC_MODE') == 'catalog':
         subject_id = os.environ.get('ASC_SUBJECT_ID', '')
-        subject = next((item for item in document.get('subjects', []) if item.get('id') == subject_id), {})
-        environment = str((subject.get('appStoreConnect') or {}).get('environment') or '')
-        try:
-            result = json.loads((OUT / 'subject-0.json').read_text(encoding='utf-8'))
-        except (FileNotFoundError, ValueError):
-            result = {'error': '账号应用查询任务未完成，请查看 Action 后重试', 'apps': []}
-        if result.get('subjectId') != subject_id or result.get('environment') != environment:
-            result = {'error': '主体账号已变更或查询任务未完成，请重新获取', 'apps': []}
-        result.update({'requestId': identifier, 'subjectId': subject_id, 'environment': environment, 'checkedAt': now()})
+        result = collect_catalogs(output, subjects, {subject_id}).get(subject_id, {
+            'subjectId': subject_id, 'environment': '', 'apps': [], 'error': '主体已删除，请重新选择'})
+        result = {**result, 'requestId': identifier}
         write(output / 'catalogs' / 'runs' / (identifier + '.json'), result)
         history = sorted((output / 'catalogs' / 'runs').glob('*.json'), key=lambda path: path.stat().st_mtime, reverse=True)
         for file in history[20:]:
@@ -271,10 +306,12 @@ def collect():
     except (FileNotFoundError, ValueError):
         previous = {}
     incoming = {}
-    for file in OUT.glob('*.json'):
+    for file in [OUT / 'unconfigured.json', *OUT.glob('subject-*.json')]:
         incoming.update(json.loads(file.read_text(encoding='utf-8')))
     subjects = {str(item['id']): item for item in document.get('subjects', []) if isinstance(item, dict) and item.get('id')}
     selected = selected_apps(document)
+    subject_ids = set(subjects) if not targets() else {str(app.get('subjectId') or '') for app in selected}
+    catalogs = collect_catalogs(output, subjects, subject_ids)
     keys = ('subjectId', 'environment', 'packageName', 'appStoreUrl')
     for app in selected:
         path = app.get('fileName') or app.get('file')
@@ -290,7 +327,7 @@ def collect():
         previous[path] = result
     valid_paths = {app.get('fileName') or app.get('file') for app in document.get('apps', []) if isinstance(app, dict)}
     previous = {key: value for key, value in previous.items() if key in valid_paths}
-    result = {'requestId': identifier, 'checkedAt': now(), 'apps': previous}
+    result = {'requestId': identifier, 'checkedAt': now(), 'apps': previous, 'catalogs': catalogs}
     write(output / 'latest.json', result)
     write(output / 'runs' / (identifier + '.json'), result)
     history = sorted((output / 'runs').glob('*.json'), key=lambda path: path.stat().st_mtime, reverse=True)
