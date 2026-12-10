@@ -17,7 +17,7 @@
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const states = {
     PREPARE_FOR_SUBMISSION: '准备提交', READY_FOR_REVIEW: '准备审核', WAITING_FOR_REVIEW: '等待审核',
-    IN_REVIEW: '正在审核', REJECTED: '被拒绝', METADATA_REJECTED: '元数据被拒绝',
+    IN_REVIEW: '正在审核中', REJECTED: '已拒绝', METADATA_REJECTED: '已拒绝',
     DEVELOPER_REJECTED: '开发者撤回', PENDING_DEVELOPER_RELEASE: '等待开发者发布',
     PENDING_APPLE_RELEASE: '等待 Apple 发布', PROCESSING_FOR_APP_STORE: '正在处理上架',
     PROCESSING_FOR_DISTRIBUTION: '正在处理分发', READY_FOR_SALE: '已上线', READY_FOR_DISTRIBUTION: '已上线',
@@ -116,7 +116,22 @@
     if (!app?.subjectId) return { label: '未分配主体', tone: 'muted' };
     const saved = snapshots.get(snapshotKey(app));
     const status = identityMatches(app, saved) ? saved : null;
-    if (status?.data) return { ...status, label: ({ online: '已上线', removed: '已下架', unreleased: '未上线' })[status.data.release] || '状态未知', tone: status.data.release === 'online' ? 'online' : ['removed', 'unreleased'].includes(status.data.release) ? 'offline' : 'muted' };
+    if (status?.data) {
+      const release = status.data.release;
+      const latestState = status.data.latest?.state;
+      const submission = latestState === 'PREPARE_FOR_SUBMISSION'
+        ? { label: '准备提交', tone: 'preparing' }
+        : latestState === 'IN_REVIEW'
+          ? { label: '正在审核中', tone: 'reviewing' }
+          : ['REJECTED', 'METADATA_REJECTED'].includes(latestState)
+            ? { label: '已拒绝', tone: 'warning' }
+            : null;
+      return {
+        ...status,
+        label: release === 'online' ? '已上线' : release === 'removed' ? '已下架' : release === 'unreleased' ? submission?.label || '未上线' : '状态未知',
+        tone: release === 'online' ? 'online' : release === 'removed' ? 'offline' : release === 'unreleased' ? submission?.tone || 'offline' : 'muted'
+      };
+    }
     if (status?.error) return { ...status, label: '获取失败', tone: 'warning' };
     if (!environment(app)) return { label: '未配置账号', tone: 'muted' };
     if (!app.packageName && !app.appStoreUrl) return { label: '缺少应用标识', tone: 'muted' };
@@ -132,15 +147,26 @@
   function renderTotals() {
     let online = 0;
     let offline = 0;
+    let preparing = 0;
+    let reviewing = 0;
+    let rejected = 0;
     if (context.connection()) {
       for (const app of context.apps()) {
-        const release = value(app).data?.release;
+        const status = value(app);
+        const release = status.data?.release;
         if (release === 'online') online += 1;
         else if (release === 'removed' || release === 'unreleased') offline += 1;
+        const state = status.data?.latest?.state;
+        if (state === 'PREPARE_FOR_SUBMISSION') preparing += 1;
+        else if (state === 'IN_REVIEW') reviewing += 1;
+        else if (['REJECTED', 'METADATA_REJECTED'].includes(state)) rejected += 1;
       }
     }
     $('headerOnlineCount').textContent = String(online);
     $('headerOfflineCount').textContent = String(offline);
+    $('headerPreparingCount').textContent = String(preparing);
+    $('headerReviewingCount').textContent = String(reviewing);
+    $('headerRejectedCount').textContent = String(rejected);
   }
 
   function iconMarkup(app) {
@@ -670,7 +696,18 @@
         selected.onSelect(app);
       });
       $('ascAppStatus').addEventListener('click', (event) => { if (event.target.closest('#refreshAscStatus') && detailApp) void refresh([detailApp]); });
-      $('fetchAppStatusesBtn').addEventListener('click', () => void refresh(undefined, true));
+      $('fetchAppStatusesBtn').addEventListener('click', () => {
+        const subjectId = context.subjectId();
+        if (!subjectId || subjectId === '__all__') {
+          void refresh(undefined, true);
+          return;
+        }
+        if (subjectId === '__unassigned__') {
+          context.notify('未分配主体的应用无法查询 App Store Connect 状态', 'error');
+          return;
+        }
+        void refresh(context.apps().filter((app) => app.subjectId === subjectId));
+      });
       $('ascFetchNotice').addEventListener('click', (event) => { if (event.target.closest('#dismissAscNotice')) showNotice(''); });
     },
     listMarkup, iconMarkup, renderTotals, renderDetail, hydrate, openSubject, openAppPicker,

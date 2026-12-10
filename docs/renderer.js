@@ -1717,6 +1717,7 @@
     connection: activeConnection,
     apps: () => state.apps,
     subjects: () => state.subjects,
+    subjectId: () => state.activeSubjectId,
     renderList: renderAppList,
     notify: showToast,
     openApp: (path) => openApp(path)
