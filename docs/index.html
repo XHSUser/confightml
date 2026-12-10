@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css?v=20261210-18" />
+  <link rel="stylesheet" href="workspace.css?v=20261210-20" />
 </head>
 <body>
   <div class="app-shell">
@@ -168,12 +168,12 @@
             <section class="panel span-full raw-panel" id="section-raw" role="tabpanel" aria-labelledby="tab-raw" data-config-section="raw" hidden>
               <div class="panel-heading"><div><h3>直接配置</h3><p>粘贴完整内容后应用，可一次完成所有字段设置</p></div><span class="panel-number">06</span></div>
               <textarea id="rawConfig" class="raw-config" spellcheck="false" placeholder="请输入对象内容"></textarea>
-              <div class="raw-actions"><span class="raw-hint">内容需为一个对象</span><button class="button secondary small" id="applyRawConfigBtn">应用文本配置</button></div>
+              <div class="raw-actions"><span class="raw-hint">内容需为一个对象</span><span class="raw-action-buttons"><button type="button" class="button ghost small" id="clearRawConfigBtn">清空</button><button class="button secondary small" id="applyRawConfigBtn">应用文本配置</button></span></div>
             </section>
 
             </div>
           </div>
-          <div class="editor-footer" id="editorFooter" hidden>
+          <div class="editor-footer" id="editorFooter">
             <div class="request-tools">
               <div class="request-reference">
                 <button type="button" class="request-path-toggle" id="toggleRequestPathBtn" aria-expanded="false" aria-controls="requestPath" title="显示配置路径">路径</button>
@@ -335,7 +335,7 @@
       <div class="modal-header"><div><div class="eyebrow">PREVIEW</div><h2>配置预览</h2></div><button class="close-button" data-close-modal="previewModal">×</button></div>
       <pre id="previewContent" class="preview-content"></pre>
       <iframe id="agreementPreviewFrame" class="agreement-preview-frame" title="协议网页预览" sandbox="allow-same-origin" hidden></iframe>
-      <div class="modal-actions"><button type="button" class="button primary" data-close-modal="previewModal">完成</button></div>
+      <div class="modal-actions"><button type="button" class="button secondary" id="copyPreviewContentBtn">一键复制</button><button type="button" class="button primary" data-close-modal="previewModal">完成</button></div>
     </div>
   </div>
 
@@ -365,6 +365,6 @@
   <script src="config-json.js?v=20261113-5"></script>
   <script src="mobile-api.js?v=20261210-16"></script>
   <script src="appstore-connect.js?v=20261210-18"></script>
-  <script src="renderer.js?v=20261210-17"></script>
+  <script src="renderer.js?v=20261210-19"></script>
 </body>
 </html>

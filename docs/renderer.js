@@ -130,6 +130,7 @@
     payEditError: $('#payEditError'),
     rawConfig: $('#rawConfig'),
     rawConfigHint: $('.raw-hint'),
+    clearRawConfigBtn: $('#clearRawConfigBtn'),
     applyRawConfigBtn: $('#applyRawConfigBtn'),
     previewBtn: $('#previewBtn'),
     testRequestBtn: $('#testRequestBtn'),
@@ -139,6 +140,7 @@
     copyConnectionKeyBtn: $('#copyConnectionKeyBtn'),
     previewModal: $('#previewModal'),
     previewContent: $('#previewContent'),
+    copyPreviewContentBtn: $('#copyPreviewContentBtn'),
     loadingOverlay: $('#loadingOverlay'),
     loadingText: $('#loadingText'),
     toast: $('#toast')
@@ -248,6 +250,7 @@
       agreementPreview.clear();
       ui.agreementPreviewFrame.hidden = true;
       ui.previewContent.hidden = false;
+      ui.copyPreviewContentBtn.hidden = false;
     }
   }
 
@@ -586,6 +589,7 @@
       ui.previewModal.querySelector('h2').textContent = `${label} · 预览`;
       ui.previewContent.hidden = true;
       ui.agreementPreviewFrame.hidden = false;
+      ui.copyPreviewContentBtn.hidden = true;
       openModal(ui.previewModal);
       await agreementPreview.load(page.html, page.url || url, false);
     } catch (error) { showError(ui.subjectError, error); }
@@ -635,11 +639,11 @@
   }
 
   function resetEditorFooter() {
-    ui.editorFooter.hidden = true;
-    ui.editorFooter.style.setProperty('display', 'none', 'important');
-    ui.toggleEditorFooterBtn.setAttribute('aria-expanded', 'false');
-    ui.toggleEditorFooterBtn.setAttribute('title', '显示底部工具栏');
-    ui.toggleEditorFooterBtn.textContent = '⌃';
+    ui.editorFooter.hidden = false;
+    ui.editorFooter.style.setProperty('display', 'flex', 'important');
+    ui.toggleEditorFooterBtn.setAttribute('aria-expanded', 'true');
+    ui.toggleEditorFooterBtn.setAttribute('title', '隐藏底部工具栏');
+    ui.toggleEditorFooterBtn.textContent = '⌄';
   }
 
   function setEditorVisible(visible) {
@@ -1178,6 +1182,7 @@
     try {
       const result = await request(() => window.desktopAPI.testRequest(activeConnection().id, version.fileName), '正在读取版本预览…');
       ui.previewContent.textContent = JSON.stringify(result.document, null, 2);
+      ui.copyPreviewContentBtn.hidden = false;
       ui.previewModal.querySelector('.eyebrow').textContent = 'VERSION PREVIEW';
       ui.previewModal.querySelector('h2').textContent = `${version.version} · 配置预览`;
       openModal(ui.previewModal);
@@ -1188,6 +1193,7 @@
     try {
       const result = await request(() => window.desktopAPI.testRequest(activeConnection().id, version.fileName), '正在测试版本请求…');
       ui.previewContent.textContent = JSON.stringify(result.document, null, 2);
+      ui.copyPreviewContentBtn.hidden = false;
       ui.previewModal.querySelector('.eyebrow').textContent = 'VERSION REQUEST';
       ui.previewModal.querySelector('h2').textContent = `${version.version} · 请求结果`;
       openModal(ui.previewModal);
@@ -1207,11 +1213,26 @@
     } catch (error) { showError(null, error); }
   }
 
+  function clearRawConfig() {
+    ui.rawConfig.value = '';
+    showToast('直接配置已清空');
+  }
+
+  async function copyPreviewContent() {
+    const content = ui.previewContent.textContent.trim();
+    if (!content) return showError(null, new Error('当前没有可复制的内容'));
+    try {
+      await copyText(content);
+      showToast('内容已复制');
+    } catch (error) { showError(null, error); }
+  }
+
   function previewCurrent() {
     if (!state.current) return;
     try {
       const document = normaliseDocument();
       ui.previewContent.textContent = JSON.stringify(document, null, 2);
+      ui.copyPreviewContentBtn.hidden = false;
       ui.previewModal.querySelector('.eyebrow').textContent = 'PREVIEW';
       ui.previewModal.querySelector('h2').textContent = '配置预览';
       openModal(ui.previewModal);
@@ -1318,6 +1339,7 @@
     if (!state.current || !state.selectedPath || state.saving) return;
     const appName = state.currentMetadata?.name || state.selectedPath;
     if (!window.confirm(`确定要删除“${appName}”吗？删除后会同步移除远程配置，无法在应用内撤销。`)) return;
+    if (!window.confirm(`请再次确认：永久删除“${appName}”？此操作无法恢复。`)) return;
     try {
       state.saving = true;
       const connection = activeConnection();
@@ -1342,6 +1364,7 @@
     try {
       const result = await request(() => window.desktopAPI.testRequest(connection.id, filePath), '正在测试请求…');
       ui.previewContent.textContent = JSON.stringify(result.document, null, 2);
+      ui.copyPreviewContentBtn.hidden = false;
       ui.previewModal.querySelector('.eyebrow').textContent = 'REQUEST RESULT';
       ui.previewModal.querySelector('h2').textContent = '测试请求结果';
       openModal(ui.previewModal);
@@ -1748,8 +1771,10 @@
   ui.enableAllSwitchBtn.addEventListener('click', () => setAllSwitches(true));
   ui.disableAllSwitchBtn.addEventListener('click', () => setAllSwitches(false));
   ui.applyRawConfigBtn.addEventListener('click', applyRawConfig);
+  ui.clearRawConfigBtn.addEventListener('click', clearRawConfig);
   ui.previewBtn.addEventListener('click', previewCurrent);
   ui.testRequestBtn.addEventListener('click', testRequest);
+  ui.copyPreviewContentBtn.addEventListener('click', copyPreviewContent);
   ui.testRequestPath.addEventListener('click', copyTestRequestUrl);
   ui.toggleRequestPathBtn.addEventListener('click', toggleRequestPath);
   ui.copyConnectionKeyBtn.addEventListener('click', copyConnectionKey);

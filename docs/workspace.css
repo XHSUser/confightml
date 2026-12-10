@@ -925,3 +925,32 @@ body { background-color: var(--color-paper); }
   .sidebar-footer .text-button { height: 24px; min-height: 24px; }
   .app-shell:not(.app-detail-active) .welcome-state .button { height: 34px; min-height: 34px; }
 }
+
+/* Mobile detail tools stay reachable while the form scrolls. */
+@media (max-width: 900px) {
+  .app-detail-active .editor { padding-bottom: 66px; }
+  .app-detail-active .editor-header { padding-top: var(--space-xs); }
+  .app-detail-active .back-to-apps { min-height: 44px; padding: 0 var(--space-xs); font-size: var(--text-md); font-weight: 800; }
+  .app-detail-active .editor-footer { position: fixed; z-index: 8; right: 0; bottom: 0; left: 0; display: flex !important; width: 100%; min-height: 58px; padding: var(--space-2xs) max(var(--space-xs), env(safe-area-inset-left)) calc(var(--space-2xs) + env(safe-area-inset-bottom)) max(var(--space-xs), env(safe-area-inset-right)); border-top: 2px solid var(--color-accent); box-shadow: 0 -4px 18px var(--color-shadow); }
+  .app-detail-active .editor-footer > .request-tools { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: var(--space-2xs); width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 1px; scrollbar-width: none; }
+  .app-detail-active .editor-footer > .request-tools::-webkit-scrollbar { display: none; }
+  .app-detail-active .request-reference { display: flex; flex: 0 0 auto; align-items: center; width: auto; min-width: max-content; margin: 0; gap: var(--space-2xs); }
+  .app-detail-active .request-path-toggle, .app-detail-active .request-reference .button, .app-detail-active .request-tools > .button { flex: 0 0 auto; height: 36px; min-height: 36px; padding-inline: var(--space-xs); font-size: var(--text-xs); white-space: nowrap; }
+  .app-detail-active .request-path { display: flex !important; flex: 0 0 148px; width: 148px; min-width: 148px; gap: 2px; }
+  .app-detail-active .request-path span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-detail-active .request-path input { height: 30px; min-height: 30px; padding-inline: var(--space-2xs); font-size: var(--text-xs); }
+  .app-detail-active .editor-footer-toggle { display: none; }
+  .app-detail-active .table-scroll { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .app-detail-active .pay-table { width: max-content; min-width: 900px; }
+  .app-detail-active .pay-head, .app-detail-active .pay-row { grid-template-columns: minmax(150px, 1.2fr) minmax(170px, 1.4fr) 82px 80px 76px 76px 128px; min-width: 900px; }
+  .app-detail-active .switch-row { grid-template-columns: 36px minmax(0, 1fr) 90px 34px; grid-template-rows: auto auto; min-height: 0; padding-block: var(--space-xs); }
+  .app-detail-active .switch-row .switch-index { grid-column: 1; grid-row: 1; width: 36px; height: 38px; }
+  .app-detail-active .switch-row .switch-key-field { grid-column: 2; grid-row: 1; }
+  .app-detail-active .switch-row .switch-control { grid-column: 3; grid-row: 1; }
+  .app-detail-active .switch-row .switch-row-actions { grid-column: 4; grid-row: 1; }
+  .app-detail-active .switch-row .switch-tip-field { grid-column: 1 / 3; grid-row: 2; }
+  .app-detail-active .switch-row .switch-type-field { grid-column: 3 / 5; grid-row: 2; height: 36px; }
+  .app-detail-active .switch-row input { height: 36px; }
+  .app-detail-active .switch-row-actions .row-action { width: 28px; height: 32px; }
+  .raw-action-buttons { display: inline-flex; align-items: center; gap: var(--space-xs); }
+}
