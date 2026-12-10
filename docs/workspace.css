@@ -740,7 +740,6 @@ body { background-color: var(--color-paper); }
 
 /* App identity, release state, media and changes share the existing semantic palette. */
 .app-logo { position: relative; flex: 0 0 40px; width: 40px; height: 40px; overflow: hidden; border-radius: var(--radius-control); color: var(--color-accent); background: var(--color-accent-soft); font-family: var(--font-body); font-size: var(--text-xs); }
-.app-logo > span { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; padding: 2px; color: var(--color-surface); background: var(--color-overlay); font-weight: 700; line-height: 1; text-shadow: 0 1px 2px var(--color-ink); }
 .app-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .asc-list-status { justify-self: start; padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-control); font-weight: 700; }
 .asc-list-status.online { color: var(--color-jade); background: var(--color-jade-soft); }
@@ -765,6 +764,9 @@ body { background-color: var(--color-paper); }
 .status-change-item button { justify-self: start; min-height: 44px; }
 .app-media-section { display: grid; gap: var(--space-sm); margin-top: var(--space-md); padding-top: var(--space-md); }
 .app-media-section .asc-status-heading { flex-wrap: wrap; }
+.app-media-filters { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+.app-media-filters label { display: inline-flex; align-items: center; gap: var(--space-2xs); color: var(--color-ink-2); font-size: var(--text-sm); }
+.app-media-filters select { height: 34px; min-width: 120px; padding-inline: var(--space-xs); border: var(--rule-width) solid var(--color-control-rule); border-radius: var(--radius-control); color: var(--color-ink); background: var(--color-surface); }
 .app-media-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: var(--space-md); }
 .app-media-item { display: flex; flex-direction: column; min-width: 0; margin: 0; }
 .app-media-item > a { display: flex; align-items: center; justify-content: center; min-height: 200px; background: var(--color-paper-2); border-radius: var(--radius-control); overflow: hidden; }
@@ -863,8 +865,10 @@ body { background-color: var(--color-paper); }
   .subject-select-field { flex-basis: 0; }
   .asc-status-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .asc-status-heading { gap: var(--space-xs); }
-  .app-media-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xs); }
-  .app-media-item > a { min-height: 160px; }
+  .app-media-filters { flex-wrap: nowrap; overflow-x: auto; }
+  .app-media-gallery { display: flex; gap: var(--space-xs); overflow-x: auto; overflow-y: hidden; padding-bottom: var(--space-2xs); scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+  .app-media-item { flex: 0 0 min(78vw, 280px); scroll-snap-align: start; }
+  .app-media-item > a { min-height: 180px; }
   .version-manager-heading-actions .button { flex: 1 1 auto; }
   .modal-actions { flex-wrap: wrap; gap: var(--space-xs); }
   .toast { left: var(--space-sm); right: var(--space-sm); bottom: calc(var(--space-sm) + env(safe-area-inset-bottom)); max-width: none; }

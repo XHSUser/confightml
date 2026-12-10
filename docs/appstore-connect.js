@@ -152,7 +152,7 @@
       try { appId = window.desktopAPI.appStoreReference(app.appStoreUrl).appId; } catch { /* Bundle ID can still match. */ }
       icon = catalog?.apps.find((item) => appId ? item.appId === appId : item.bundleId === app.packageName)?.iconUrl || '';
     }
-    return `<span class="file-icon app-logo" aria-hidden="true"><span>应用</span>${icon ? `<img src="${escape(icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span>`;
+    return `<span class="file-icon app-logo" aria-hidden="true">${icon ? `<img src="${escape(icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span>`;
   }
 
   function renderDetail(app) {
@@ -177,7 +177,17 @@
   }
 
   function applyResults(connection, result) {
-    for (const [path, item] of Object.entries(result.apps || {})) snapshots.set(`${repository(connection)}:${path}`, item);
+    for (const [path, item] of Object.entries(result.apps || {})) {
+      snapshots.set(`${repository(connection)}:${path}`, item);
+      const app = context.apps().find((candidate) => basePath(candidate) === path);
+      const media = item?.data?.media;
+      if (app && media && Array.isArray(media.images)) {
+        const key = mediaKey(app, connection);
+        const saved = { ...media, images: media.images.filter((image) => imageUrl(image?.url)) };
+        mediaCache.set(key, saved);
+        saveLocal(key, saved);
+      }
+    }
     applyCatalogs(connection, result.catalogs);
     if (Array.isArray(result.changes)) applyChanges(connection, result.changes);
     if (repository(connection) === repository()) repaint();
@@ -241,19 +251,35 @@
 
   function renderMedia(app) {
     const button = $('fetchAppMediaBtn');
+    const filters = $('appMediaFilters');
+    const localeSelect = $('appMediaLocale');
+    const deviceSelect = $('appMediaDevice');
     if (!app) {
       $('appMediaGallery').innerHTML = '';
       $('appMediaMessage').textContent = '';
+      filters.hidden = true;
       return;
     }
     button.disabled = mediaFetching;
     button.textContent = mediaFetching ? '获取中…' : '获取宣传图';
     const saved = cachedMedia(app);
     if (!mediaFetching) $('appMediaMessage').textContent = saved ? `${saved.images.length} 张 · ${new Date(saved.checkedAt).toLocaleString()} 更新` : '';
-    $('appMediaGallery').innerHTML = (saved?.images || []).map((item, index) => {
+    const images = Array.isArray(saved?.images) ? saved.images : [];
+    const locales = [...new Set(images.map((item) => String(item.locale || '').trim()).filter(Boolean))].sort();
+    const devices = [...new Set(images.map((item) => String(item.device || '').trim()).filter(Boolean))].sort();
+    const previousLocale = localeSelect.value;
+    const previousDevice = deviceSelect.value;
+    localeSelect.innerHTML = '<option value="">全部语言</option>' + locales.map((locale) => `<option value="${escape(locale)}">${escape(locale)}</option>`).join('');
+    deviceSelect.innerHTML = '<option value="">全部设备</option>' + devices.map((device) => `<option value="${escape(device)}">${escape(device)}</option>`).join('');
+    localeSelect.value = locales.includes(previousLocale) ? previousLocale : '';
+    deviceSelect.value = devices.includes(previousDevice) ? previousDevice : '';
+    filters.hidden = images.length === 0;
+    const visibleImages = images.filter((item) => (!localeSelect.value || item.locale === localeSelect.value) && (!deviceSelect.value || item.device === deviceSelect.value));
+    $('appMediaGallery').innerHTML = visibleImages.map((item) => {
       const url = imageUrl(item.url);
       if (!url) return '';
-      return `<figure class="app-media-item"><a href="${escape(url)}" target="_blank" rel="noopener noreferrer" aria-label="查看宣传图 ${index + 1}"><img src="${escape(url)}" alt="${escape(item.device || '应用')} 宣传图 ${index + 1}" loading="lazy" referrerpolicy="no-referrer" /></a><figcaption><span>${escape(item.device || '')} ${escape(item.locale || '')}</span><button type="button" class="text-button" data-download-media="${index}">下载</button></figcaption></figure>`;
+      const index = images.indexOf(item);
+      return `<figure class="app-media-item"><a href="${escape(url)}" target="_blank" rel="noopener noreferrer" aria-label="查看宣传图"><img src="${escape(url)}" alt="${escape(item.device || '应用')} 宣传图" loading="lazy" referrerpolicy="no-referrer" /></a><figcaption><span>${escape(item.device || '')} ${escape(item.locale || '')}</span><button type="button" class="text-button" data-download-media="${index}">下载</button></figcaption></figure>`;
     }).join('');
   }
 
@@ -491,7 +517,7 @@
     if (!picker) return;
     const search = $('accountAppSearch').value.trim().toLocaleLowerCase();
     const apps = picker.apps.filter((app) => `${app.name} ${app.appId} ${app.bundleId}`.toLocaleLowerCase().includes(search));
-    list.innerHTML = apps.map((app) => `<button type="button" class="account-app-option account-app-with-logo" data-account-app="${escape(app.appId)}"><span class="file-icon app-logo" aria-hidden="true"><span>应用</span>${imageUrl(app.iconUrl) ? `<img src="${escape(imageUrl(app.iconUrl))}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span><span class="account-app-copy"><strong>${escape(app.name)}</strong><span>${escape(app.bundleId)}</span><span>商店 ID ${escape(app.appId)}</span></span></button>`).join('');
+    list.innerHTML = apps.map((app) => `<button type="button" class="account-app-option account-app-with-logo" data-account-app="${escape(app.appId)}"><span class="file-icon app-logo" aria-hidden="true">${imageUrl(app.iconUrl) ? `<img src="${escape(imageUrl(app.iconUrl))}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span><span class="account-app-copy"><strong>${escape(app.name)}</strong><span>${escape(app.bundleId)}</span><span>商店 ID ${escape(app.appId)}</span></span></button>`).join('');
     if (picker.loaded) {
       const count = apps.length ? `${apps.length} 个 App` : search ? '没有匹配的 App' : '该账号没有可访问的 App';
       const time = picker.checkedAt ? ` · 缓存于 ${new Date(picker.checkedAt).toLocaleString()}` : '';
@@ -610,6 +636,8 @@
       document.addEventListener('error', (event) => {
         if (event.target.matches?.('.app-logo img')) event.target.remove();
       }, true);
+      $('appMediaLocale').addEventListener('change', () => { if (detailApp) renderMedia(detailApp); });
+      $('appMediaDevice').addEventListener('change', () => { if (detailApp) renderMedia(detailApp); });
       $('openStatusChangesBtn').addEventListener('click', () => { renderChanges(); $('statusChangesDialog').showModal(); });
       $('closeStatusChangesBtn').addEventListener('click', () => $('statusChangesDialog').close());
       $('readStatusChangesBtn').addEventListener('click', () => {

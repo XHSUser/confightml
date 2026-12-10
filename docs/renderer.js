@@ -1084,7 +1084,7 @@
     ui.connectionError.textContent = '';
     ui.connectionModalTitle.textContent = connection ? '编辑连接配置' : '添加连接配置';
     ui.connectionId.value = connection?.id || '';
-    ui.connectionName.value = connection?.name || '';
+    ui.connectionName.value = connection?.name || '应用';
     ui.connectionToken.value = connection?.token || '';
     ui.connectionRepo.value = connection?.repo ? `https://github.com/${connection.repo}` : 'https://github.com/XHSUser/URL';
     ui.deleteConnectionBtn.hidden = !connection;

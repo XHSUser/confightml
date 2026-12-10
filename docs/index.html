@@ -111,6 +111,10 @@
               <section class="app-media-section" aria-label="应用宣传图">
                 <div class="asc-status-heading"><h4>宣传图</h4><button type="button" class="button secondary small" id="fetchAppMediaBtn">获取宣传图</button></div>
                 <div id="appMediaMessage" class="asc-update-time" role="status"></div>
+                <div id="appMediaFilters" class="app-media-filters" hidden>
+                  <label>语言<select id="appMediaLocale" aria-label="筛选宣传图语言"><option value="">全部语言</option></select></label>
+                  <label>设备<select id="appMediaDevice" aria-label="筛选宣传图设备"><option value="">全部设备</option></select></label>
+                </div>
                 <div id="appMediaGallery" class="app-media-gallery"></div>
               </section>
               <div class="section-divider"></div>
@@ -199,7 +203,7 @@
       <p class="modal-description">访问令牌仅保存在本机应用数据目录中，用于读取和保存远程配置。</p>
       <form id="connectionForm">
         <input id="connectionId" type="hidden" />
-        <label class="field"><span>配置名称</span><input id="connectionName" type="text" placeholder="例如：生产环境" /></label>
+        <label class="field"><span>配置名称</span><input id="connectionName" type="text" placeholder="应用" /></label>
         <label class="field"><span>访问令牌 <strong class="required">必填</strong></span><input id="connectionToken" type="password" placeholder="请输入访问令牌" required /></label>
         <label class="field"><span>远程地址 <strong class="required">必填</strong></span><input id="connectionRepo" type="text" value="https://github.com/XHSUser/URL" placeholder="https://github.com/XHSUser/URL" required /></label>
         <div class="form-error" id="connectionError"></div>
@@ -363,8 +367,8 @@
   <script src="agreement-page.js?v=20261210-16"></script>
   <script src="agreement-editor.js?v=20261210-16"></script>
   <script src="config-json.js?v=20261113-5"></script>
-  <script src="mobile-api.js?v=20261210-16"></script>
-  <script src="appstore-connect.js?v=20261210-18"></script>
-  <script src="renderer.js?v=20261210-19"></script>
+  <script src="mobile-api.js?v=20261210-20"></script>
+  <script src="appstore-connect.js?v=20261210-20"></script>
+  <script src="renderer.js?v=20261210-20"></script>
 </body>
 </html>

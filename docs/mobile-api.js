@@ -93,7 +93,7 @@
     if (!token) throw new Error('请输入访问令牌');
     return {
       id: input.id || randomId(),
-      name: String(input.name || repo).trim() || repo,
+      name: String(input.name || '应用').trim() || '应用',
       token,
       repo,
       branch: ''

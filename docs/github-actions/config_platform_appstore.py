@@ -287,23 +287,26 @@ def apple_items(path, key_file):
 def app_media(app, key_file):
     item = resolve_app(app, key_file)
     public = public_app(item['id'], app.get('appStoreUrl', ''))
-    images = public.get('images', [])
+    # App Store Connect holds the complete language/device matrix. The public
+    # lookup remains a fallback for apps whose account does not expose assets.
+    images = []
+    versions = list(apple_items(f"/v1/apps/{item['id']}/appStoreVersions?filter[platform]=IOS&limit=200", key_file))
+    versions.sort(key=lambda value: str(value.get('attributes', {}).get('createdDate') or ''), reverse=True)
+    for version in versions[:1]:
+        for locale in apple_items(f"/v1/appStoreVersions/{version['id']}/appStoreVersionLocalizations?limit=200", key_file):
+            language = locale.get('attributes', {}).get('locale', '')
+            for group in apple_items(f"/v1/appStoreVersionLocalizations/{locale['id']}/appScreenshotSets?limit=200", key_file):
+                device = group.get('attributes', {}).get('screenshotDisplayType', '')
+                for shot in apple_items(f"/v1/appScreenshotSets/{group['id']}/appScreenshots?limit=200", key_file):
+                    attributes = shot.get('attributes', {})
+                    asset = attributes.get('imageAsset') or {}
+                    url = asset.get('templateUrl', '')
+                    for key, value in [('w', asset.get('width')), ('h', asset.get('height')), ('f', 'png')]:
+                        url = url.replace('{' + key + '}', str(value or ''))
+                    if url.startswith('https://') and '{' not in url:
+                        images.append({'url': url, 'device': device, 'locale': language, 'source': 'App Store Connect', 'fileName': attributes.get('fileName', '')})
     if not images:
-        versions = list(apple_items(f"/v1/apps/{item['id']}/appStoreVersions?filter[platform]=IOS&limit=200", key_file))
-        versions.sort(key=lambda value: str(value.get('attributes', {}).get('createdDate') or ''), reverse=True)
-        for version in versions[:1]:
-            for locale in apple_items(f"/v1/appStoreVersions/{version['id']}/appStoreVersionLocalizations?limit=200", key_file):
-                language = locale.get('attributes', {}).get('locale', '')
-                for group in apple_items(f"/v1/appStoreVersionLocalizations/{locale['id']}/appScreenshotSets?limit=200", key_file):
-                    device = group.get('attributes', {}).get('screenshotDisplayType', '')
-                    for shot in apple_items(f"/v1/appScreenshotSets/{group['id']}/appScreenshots?limit=200", key_file):
-                        attributes = shot.get('attributes', {})
-                        asset = attributes.get('imageAsset') or {}
-                        url = asset.get('templateUrl', '')
-                        for key, value in [('w', asset.get('width')), ('h', asset.get('height')), ('f', 'png')]:
-                            url = url.replace('{' + key + '}', str(value or ''))
-                        if url.startswith('https://') and '{' not in url:
-                            images.append({'url': url, 'device': device, 'locale': language, 'source': 'App Store Connect', 'fileName': attributes.get('fileName', '')})
+        images = public.get('images', [])
     return {'appId': item['id'], 'iconUrl': public.get('iconUrl') or build_icon(item['id'], key_file), 'images': images, 'checkedAt': now()}
 
 
@@ -392,7 +395,16 @@ def query():
             try:
                 if missing:
                     raise ValueError('请在 GitHub Environment “' + environment + '” 中配置 ' + '、'.join(missing))
-                result.update({'data': app_media(app, key_file) if subject.get('mode') == 'media' else app_status(app, key_file, icons), 'error': None})
+                if subject.get('mode') == 'media':
+                    data = app_media(app, key_file)
+                else:
+                    data = app_status(app, key_file, icons)
+                    if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
+                        try:
+                            data['media'] = app_media(app, key_file)
+                        except Exception as media_error:
+                            data['mediaError'] = str(media_error) if isinstance(media_error, ValueError) else '宣传图获取失败，将保留上次缓存'
+                result.update({'data': data, 'error': None})
             except Exception as error:
                 result['error'] = str(error) if isinstance(error, ValueError) else '查询 Apple 状态失败，请检查账号配置后重试'
             return path, result
@@ -459,6 +471,8 @@ def collect():
             result['data'] = old['data']
         if result.get('data') and old.get('data', {}).get('iconUrl') and not result['data'].get('iconUrl') and all(old.get(key) == result.get(key) for key in keys):
             result['data']['iconUrl'] = old['data']['iconUrl']
+        if result.get('data') and old.get('data', {}).get('media') and not result['data'].get('media') and all(old.get(key) == result.get(key) for key in keys):
+            result['data']['media'] = old['data']['media']
         previous[path] = result
     valid_paths = {app.get('fileName') or app.get('file') for app in document.get('apps', []) if isinstance(app, dict)}
     previous = {key: value for key, value in previous.items() if key in valid_paths}
