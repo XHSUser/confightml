@@ -74,7 +74,7 @@ def prepare():
         subject = subjects.get(subject_id, {})
         environment = str((subject.get('appStoreConnect') or {}).get('environment') or '')
         path = app.get('fileName') or app.get('file')
-        if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', environment):
+        if not environment or len(environment) > 255 or re.search(r'[\x00-\x1f\x7f]', environment):
             errors[path] = {**identity(app, environment), 'error': '请在该主体设置中填写 GitHub Environment，并配置 Apple 密钥', 'lastAttemptAt': now()}
             continue
         groups.setdefault(subject_id, {'subjectId': subject_id, 'environment': environment, 'apps': []})['apps'].append({

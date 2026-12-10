@@ -250,7 +250,7 @@
       if (value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'content')) agreements[key].content = String(value.content || '');
     });
     const environment = String(input?.appStoreConnect?.environment || '').trim();
-    if (environment && !/^[A-Za-z0-9_-]{1,64}$/.test(environment)) throw new Error('GitHub Environment 只支持 1–64 个字母、数字、下划线或短横线');
+    if (environment && (Array.from(environment).length > 255 || /[\u0000-\u001f\u007f]/.test(environment))) throw new Error('GitHub Environment 名称不能超过 255 个字符或包含控制字符，支持中文');
     return { id: String(input?.id || randomId()), name, agreements, appStoreConnect: environment ? { environment } : null };
   }
 

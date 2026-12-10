@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css?v=20261210-5" />
+  <link rel="stylesheet" href="workspace.css?v=20261210-6" />
 </head>
 <body>
   <div class="app-shell">
@@ -221,7 +221,7 @@
         <label class="field"><span>主体名称 <strong class="required">必填</strong></span><input id="subjectName" type="text" placeholder="例如：上海某某科技有限公司" required /></label>
         <details class="asc-account-settings">
           <summary>App Store Connect 账号</summary>
-          <label class="field"><span>GitHub Environment</span><input id="ascEnvironment" type="text" placeholder="例如 asc-company-a" autocomplete="off" spellcheck="false" /></label>
+          <label class="field"><span>GitHub Environment</span><input id="ascEnvironment" type="text" placeholder="填写 GitHub 环境名称，支持中文" autocomplete="off" spellcheck="false" /></label>
           <p class="asc-account-note">每个主体使用独立 Environment，在其中添加 ASC_ISSUER_ID、ASC_KEY_ID、ASC_PRIVATE_KEY 三个 Secrets。</p>
           <div class="asc-account-actions"><a id="ascEnvironmentLink" class="text-button" href="https://github.com" target="_blank" rel="noopener noreferrer">配置账号密钥</a><button type="button" id="ascInstallWorkflow" class="button secondary">安装查询流程</button></div>
           <p id="ascAccountMessage" class="asc-account-message" role="status"></p>
@@ -331,11 +331,11 @@
   <div class="loading-overlay" id="loadingOverlay" hidden>
     <div class="loading-card"><span class="spinner"></span><span id="loadingText">正在处理…</span></div>
   </div>
-  <script src="agreement-page.js?v=20261210-5"></script>
-  <script src="agreement-editor.js?v=20261210-5"></script>
+  <script src="agreement-page.js?v=20261210-6"></script>
+  <script src="agreement-editor.js?v=20261210-6"></script>
   <script src="config-json.js?v=20261113-5"></script>
-  <script src="mobile-api.js?v=20261210-5"></script>
-  <script src="appstore-connect.js?v=20261210-5"></script>
-  <script src="renderer.js?v=20261210-5"></script>
+  <script src="mobile-api.js?v=20261210-6"></script>
+  <script src="appstore-connect.js?v=20261210-6"></script>
+  <script src="renderer.js?v=20261210-6"></script>
 </body>
 </html>

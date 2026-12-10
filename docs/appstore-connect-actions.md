@@ -25,7 +25,7 @@
    | `ASC_KEY_ID` | Apple API Key ID |
    | `ASC_PRIVATE_KEY` | 完整 `.p8` 内容，包括 BEGIN / END 行与换行 |
 
-4. 在配置平台的对应主体设置中填写完全相同的 Environment 名称并保存主体。支持 1–64 个英文字母、数字、下划线和短横线。
+4. 在配置平台的对应主体设置中填写完全相同的 Environment 名称并保存主体。支持中文名称及空格，最多 255 个字符，不包含换行等控制字符；无需修改 GitHub 上现有的中文环境名称。
 5. 应用填写 Bundle ID（平台“包名”）或含 `/id数字` 的 App Store 商店链接；两者同时填写时要求匹配同一个应用。
 
 Environment 必须允许工作流所在默认分支访问。设置了 Required reviewers 时，每次获取会等待 GitHub 审批，网页提供 Action 链接。不同主体应填写不同 Environment；密钥只保存在 GitHub Secrets，平台的 `peizhi.json` 只保存 Environment 名称。

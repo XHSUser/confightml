@@ -215,7 +215,7 @@
 
   function openSubject(subject) {
     $('ascEnvironment').value = subject?.appStoreConnect?.environment || '';
-    $('ascEnvironment').placeholder = subject?.id ? `asc-${subject.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 55)}` : '例如 asc-company-a';
+    $('ascEnvironment').placeholder = '填写 GitHub 中的环境名称，支持中文';
     $('ascAccountMessage').textContent = '';
     const repo = context.connection()?.repo;
     $('ascEnvironmentLink').href = repo ? `https://github.com/${repo}/settings/environments` : 'https://github.com';
