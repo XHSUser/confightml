@@ -607,7 +607,7 @@
     }
     ui.appList.innerHTML = filtered.map((app) => `
       <button class="app-item ${app.path === state.selectedPath ? 'active' : ''}" data-app-path="${escapeHtml(app.path)}" title="${escapeHtml(app.name)}" ${app.path === state.selectedPath ? 'aria-current="page"' : ''}>
-        <span class="file-icon" aria-hidden="true">${escapeHtml((app.name || '应').slice(0, 1))}</span>
+        ${window.appStoreConnect.iconMarkup(app)}
         <span class="app-item-summary"><span class="app-item-name">${escapeHtml(app.name)}</span>${window.appStoreConnect.listMarkup(app)}<span class="app-item-subject">${escapeHtml(state.subjects.find((subject) => subject.id === app.subjectId)?.name || '未分配主体')}</span></span>
       </button>`).join('');
   }
@@ -1697,7 +1697,8 @@
     apps: () => state.apps,
     subjects: () => state.subjects,
     renderList: renderAppList,
-    notify: showToast
+    notify: showToast,
+    openApp: (path) => openApp(path)
   });
   ui.refreshAppsBtn.addEventListener('click', () => loadApps());
   ui.appSearch.addEventListener('input', renderAppList);

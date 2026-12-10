@@ -6,6 +6,7 @@ import datetime
 import json
 import os
 import re
+import random
 import subprocess
 import sys
 import tempfile
@@ -89,15 +90,17 @@ def prepare():
         if not environment or len(environment) > 255 or re.search(r'[\x00-\x1f\x7f]', environment):
             errors[path] = {**identity(app, environment), 'error': '请在该主体设置中填写 GitHub Environment，并配置 Apple 密钥', 'lastAttemptAt': now()}
             continue
-        groups.setdefault(subject_id, {'subjectId': subject_id, 'environment': environment, 'apps': []})['apps'].append({
+        groups.setdefault(subject_id, {'subjectId': subject_id, 'environment': environment, 'mode': os.environ.get('ASC_MODE') or 'status', 'apps': []})['apps'].append({
             'fileName': path, 'subjectId': subject_id,
             'packageName': app.get('packageName') or '', 'appStoreUrl': app.get('appStoreUrl') or ''})
-    if os.environ.get('ASC_MODE') != 'catalog' and not targets():
+    if os.environ.get('ASC_MODE', 'status') == 'status' and not targets():
         # Top-level refresh also includes accounts with no configured platform apps yet.
         for subject_id, subject in subjects.items():
             environment = str((subject.get('appStoreConnect') or {}).get('environment') or '')
             if environment and len(environment) <= 255 and not re.search(r'[\x00-\x1f\x7f]', environment):
                 groups.setdefault(subject_id, {'subjectId': subject_id, 'environment': environment, 'apps': []})
+    if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
+        groups = dict(random.sample(list(groups.items()), len(groups)))
     matrix = []
     for index, group in enumerate(groups.values()):
         matrix.append({**group, 'index': index})
@@ -164,7 +167,7 @@ def apple(path, token):
         raise ValueError('连接 Apple 接口失败或超时，请重新获取') from None
 
 
-def app_status(app, key_file):
+def resolve_app(app, key_file):
     token = jwt(key_file)
     bundle = str(app.get('packageName') or '').strip()
     store_url = urllib.parse.urlparse(str(app.get('appStoreUrl') or '').strip())
@@ -180,6 +183,12 @@ def app_status(app, key_file):
         item = data[0]
     else:
         raise ValueError('请填写应用包名或有效的 App Store 商店链接')
+    return item
+
+
+def app_status(app, key_file, icons=None):
+    token = jwt(key_file)
+    item = resolve_app(app, key_file)
     versions = []
     path = f"/v1/apps/{item['id']}/appStoreVersions?filter[platform]=IOS&limit=200"
     for _ in range(10):
@@ -204,7 +213,98 @@ def app_status(app, key_file):
             'name': item['attributes'].get('name', ''), 'live': live,
             'latest': records[0] if records else None,
             'release': 'online' if live else 'removed' if any(value['state'] in REMOVED for value in records) else 'unreleased',
+            'iconUrl': (icons or {}).get(str(item['id']), ''),
             'checkedAt': now()}
+
+
+def public_lookup(ids, country):
+    query = urllib.parse.urlencode({'id': ','.join(map(str, ids)), 'country': country, 'entity': 'software'})
+    try:
+        with urllib.request.urlopen('https://itunes.apple.com/lookup?' + query, timeout=12) as response:
+            return json.load(response).get('results', [])
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return []
+
+
+def public_icons(ids):
+    icons = {}
+    for offset in range(0, len(ids), 100):
+        chunk = ids[offset:offset + 100]
+        for country in ('cn', 'us'):
+            remaining = [value for value in chunk if str(value) not in icons]
+            if not remaining:
+                break
+            for item in public_lookup(remaining, country):
+                url = item.get('artworkUrl512') or item.get('artworkUrl100') or ''
+                if url.startswith('https://'):
+                    icons[str(item.get('trackId'))] = url
+    return icons
+
+
+def asset_url(asset):
+    url = (asset or {}).get('templateUrl', '')
+    for key, value in [('w', (asset or {}).get('width')), ('h', (asset or {}).get('height')), ('f', 'png')]:
+        url = url.replace('{' + key + '}', str(value or ''))
+    return url if url.startswith('https://') and '{' not in url else ''
+
+
+def build_icon(app_id, key_file):
+    try:
+        payload = apple(f'/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=1&include=icons', jwt(key_file))
+        for icon in payload.get('included', []):
+            if icon.get('type') == 'buildIcons':
+                url = asset_url(icon.get('attributes', {}).get('iconAsset'))
+                if url:
+                    return url
+    except Exception:
+        pass  # An app without builds or icon permission still belongs in the list.
+    return ''
+
+
+def public_app(app_id, store_url=''):
+    country = re.search(r'apps\.apple\.com/([a-z]{2})(?:/|$)', store_url, re.I)
+    for region in dict.fromkeys([country.group(1).lower() if country else 'cn', 'us']):
+        item = next((item for item in public_lookup([app_id], region) if str(item.get('trackId')) == str(app_id)), None)
+        if item:
+            images = []
+            for key, device in [('screenshotUrls', 'iPhone'), ('ipadScreenshotUrls', 'iPad'), ('appletvScreenshotUrls', 'Apple TV')]:
+                images.extend({'url': url, 'device': device, 'locale': region, 'source': 'App Store'} for url in item.get(key, []) if url.startswith('https://'))
+            return {'iconUrl': item.get('artworkUrl512') or item.get('artworkUrl100') or '', 'images': images}
+    return {}
+
+
+def apple_items(path, key_file):
+    seen = set()
+    while path:
+        if path in seen:
+            raise ValueError('Apple 分页异常，请重新获取')
+        seen.add(path)
+        payload = apple(path, jwt(key_file))
+        yield from payload.get('data', [])
+        path = payload.get('links', {}).get('next')
+
+
+def app_media(app, key_file):
+    item = resolve_app(app, key_file)
+    public = public_app(item['id'], app.get('appStoreUrl', ''))
+    images = public.get('images', [])
+    if not images:
+        versions = list(apple_items(f"/v1/apps/{item['id']}/appStoreVersions?filter[platform]=IOS&limit=200", key_file))
+        versions.sort(key=lambda value: str(value.get('attributes', {}).get('createdDate') or ''), reverse=True)
+        for version in versions[:1]:
+            for locale in apple_items(f"/v1/appStoreVersions/{version['id']}/appStoreVersionLocalizations?limit=200", key_file):
+                language = locale.get('attributes', {}).get('locale', '')
+                for group in apple_items(f"/v1/appStoreVersionLocalizations/{locale['id']}/appScreenshotSets?limit=200", key_file):
+                    device = group.get('attributes', {}).get('screenshotDisplayType', '')
+                    for shot in apple_items(f"/v1/appScreenshotSets/{group['id']}/appScreenshots?limit=200", key_file):
+                        attributes = shot.get('attributes', {})
+                        asset = attributes.get('imageAsset') or {}
+                        url = asset.get('templateUrl', '')
+                        for key, value in [('w', asset.get('width')), ('h', asset.get('height')), ('f', 'png')]:
+                            url = url.replace('{' + key + '}', str(value or ''))
+                        if url.startswith('https://') and '{' not in url:
+                            images.append({'url': url, 'device': device, 'locale': language, 'source': 'App Store Connect', 'fileName': attributes.get('fileName', '')})
+    return {'appId': item['id'], 'iconUrl': public.get('iconUrl') or build_icon(item['id'], key_file), 'images': images, 'checkedAt': now()}
 
 
 def account_catalog(subject, key_file, missing):
@@ -225,6 +325,14 @@ def account_catalog(subject, key_file, missing):
                 if app.get('id') and attributes.get('bundleId'):
                     apps[app['id']] = {'appId': app['id'], 'name': attributes.get('name') or app['id'], 'bundleId': attributes['bundleId']}
             path = payload.get('links', {}).get('next')
+        icons = public_icons(list(apps))
+        for app in apps.values():
+            app['iconUrl'] = icons.get(str(app['appId']), '')
+        def add_icon(app):
+            if not app['iconUrl']:
+                app['iconUrl'] = build_icon(app['appId'], key_file)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+            list(executor.map(add_icon, apps.values()))
         result.update({'apps': sorted(apps.values(), key=lambda app: (app['name'].casefold(), app['appId'])), 'checkedAt': now()})
     except Exception as error:
         result['error'] = str(error) if isinstance(error, ValueError) else '获取账号应用列表失败，请检查账号配置后重试'
@@ -259,6 +367,10 @@ def collect_catalogs(output, subjects, subject_ids):
 
 
 def query():
+    if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
+        pause = random.randint(30, 180)
+        print(f'Scheduled account delay: {pause} seconds', flush=True)
+        time.sleep(pause)
     subject = json.loads(os.environ['ASC_SUBJECT'])
     environment = subject['environment']
     missing = [name for name in ('ASC_ISSUER_ID', 'ASC_KEY_ID', 'ASC_PRIVATE_KEY') if not os.environ.get(name)]
@@ -267,8 +379,10 @@ def query():
         key_file = Path(folder) / 'AuthKey.p8'
         key_file.write_text(os.environ.get('ASC_PRIVATE_KEY', ''), encoding='utf-8')
         key_file.chmod(0o600)
-        catalog = account_catalog(subject, key_file, missing)
-        write(OUT / f"catalog-{subject['index']}.json", catalog)
+        if subject.get('mode') != 'media':
+            catalog = account_catalog(subject, key_file, missing)
+            write(OUT / f"catalog-{subject['index']}.json", catalog)
+        icons = {str(app['appId']): app.get('iconUrl', '') for app in catalog.get('apps', [])} if subject.get('mode') != 'media' else {}
         if subject.get('mode') == 'catalog':
             write(OUT / f"subject-{subject['index']}.json", catalog)
             return
@@ -278,7 +392,7 @@ def query():
             try:
                 if missing:
                     raise ValueError('请在 GitHub Environment “' + environment + '” 中配置 ' + '、'.join(missing))
-                result.update({'data': app_status(app, key_file), 'error': None})
+                result.update({'data': app_media(app, key_file) if subject.get('mode') == 'media' else app_status(app, key_file, icons), 'error': None})
             except Exception as error:
                 result['error'] = str(error) if isinstance(error, ValueError) else '查询 Apple 状态失败，请检查账号配置后重试'
             return path, result
@@ -303,11 +417,27 @@ def collect():
         for file in history[20:]:
             file.unlink()
         return
+    if os.environ.get('ASC_MODE') == 'media':
+        incoming = {}
+        for file in OUT.glob('subject-*.json'):
+            incoming.update(json.loads(file.read_text(encoding='utf-8')))
+        for app in selected_apps(document):
+            path = app.get('fileName') or app.get('file')
+            current = identity(app, str((subjects.get(str(app.get('subjectId') or ''), {}).get('appStoreConnect') or {}).get('environment') or ''))
+            result = incoming.get(path)
+            if not result or any(result.get(key) != value for key, value in current.items()):
+                incoming[path] = {**current, 'error': '宣传图查询未完成或应用信息已变更，请重新获取'}
+        write(output / 'media' / 'runs' / (identifier + '.json'), {'requestId': identifier, 'apps': incoming})
+        history = sorted((output / 'media' / 'runs').glob('*.json'), key=lambda path: path.stat().st_mtime, reverse=True)
+        for file in history[20:]:
+            file.unlink()
+        return
     previous_file = output / 'latest.json'
     try:
         previous = json.loads(previous_file.read_text(encoding='utf-8')).get('apps', {})
     except (FileNotFoundError, ValueError):
         previous = {}
+    before = dict(previous)
     incoming = {}
     for file in [OUT / 'unconfigured.json', *OUT.glob('subject-*.json')]:
         incoming.update(json.loads(file.read_text(encoding='utf-8')))
@@ -327,10 +457,36 @@ def collect():
         old = previous.get(path, {})
         if result.get('error') and old.get('data') and all(old.get(key) == result.get(key) for key in keys):
             result['data'] = old['data']
+        if result.get('data') and old.get('data', {}).get('iconUrl') and not result['data'].get('iconUrl') and all(old.get(key) == result.get(key) for key in keys):
+            result['data']['iconUrl'] = old['data']['iconUrl']
         previous[path] = result
     valid_paths = {app.get('fileName') or app.get('file') for app in document.get('apps', []) if isinstance(app, dict)}
     previous = {key: value for key, value in previous.items() if key in valid_paths}
-    result = {'requestId': identifier, 'checkedAt': now(), 'apps': previous, 'catalogs': catalogs}
+    try:
+        changes = json.loads((output / 'changes.json').read_text(encoding='utf-8')).get('changes', [])
+    except (FileNotFoundError, ValueError):
+        changes = []
+    events = []
+    comparable = []
+    for app in selected:
+        path = app.get('fileName') or app.get('file')
+        old, new = before.get(path, {}), previous.get(path, {})
+        if not old.get('data') or not new.get('data') or new.get('error') or any(old.get(key) != new.get(key) for key in keys):
+            continue
+        comparable.append((old['data'], new['data']))
+        old_state = (old['data'].get('latest') or {}).get('state')
+        new_state = (new['data'].get('latest') or {}).get('state')
+        if old_state and new_state and old_state != new_state:
+            events.append({'id': identifier + '-review-' + path, 'type': 'review', 'path': path, 'subjectId': new.get('subjectId'), 'environment': new.get('environment'), 'name': app.get('name') or path, 'before': old_state, 'after': new_state, 'checkedAt': now()})
+    if any((old.get('release') == 'online') != (new.get('release') == 'online') for old, new in comparable):
+        old_count = sum(value.get('data', {}).get('release') == 'online' for path, value in before.items() if path in valid_paths)
+        new_count = sum(value.get('data', {}).get('release') == 'online' for value in previous.values())
+        if old_count != new_count:
+            events.append({'id': identifier + '-online-count', 'type': 'online-count', 'before': old_count, 'after': new_count, 'checkedAt': now()})
+    known = {event['id'] for event in changes}
+    changes = (changes + [event for event in events if event['id'] not in known])[-200:]
+    write(output / 'changes.json', {'changes': changes})
+    result = {'requestId': identifier, 'checkedAt': now(), 'apps': previous, 'catalogs': catalogs, 'changes': changes}
     write(output / 'latest.json', result)
     write(output / 'runs' / (identifier + '.json'), result)
     history = sorted((output / 'runs').glob('*.json'), key=lambda path: path.stat().st_mtime, reverse=True)

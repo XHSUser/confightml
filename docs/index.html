@@ -2,13 +2,13 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://itunes.apple.com; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; frame-src 'self'; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://itunes.apple.com https://*.mzstatic.com; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; frame-src 'self'; script-src 'self';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>配置平台</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css?v=20261210-10" />
+  <link rel="stylesheet" href="workspace.css?v=20261210-11" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,6 +18,7 @@
         <div>
           <div class="brand-title">配置平台</div>
         </div>
+        <button type="button" class="button secondary status-changes-button" id="openStatusChangesBtn" aria-label="查看状态变化">状态变化 <span id="statusChangesCount" hidden>0</span></button>
         <button class="button ghost brand-subject-button" id="manageSubjectsBtn">主体管理</button>
       </div>
       <div class="topbar-actions">
@@ -101,6 +102,11 @@
                 <div class="field app-store-field"><label for="appStoreId">商店 ID</label><div class="app-store-controls"><input id="appStoreId" type="text" inputmode="numeric" placeholder="例如 1234567890" autocomplete="off" spellcheck="false" /><button type="button" class="button secondary small" id="selectAccountAppBtn">选择 App</button><button type="button" class="button secondary small" id="fetchStoreInfoBtn">获取</button><button type="button" class="button secondary small" id="copyStoreLinkBtn">复制链接</button></div></div>
               </div>
               <section id="ascAppStatus" class="asc-app-status" aria-label="App Store Connect 状态" aria-live="polite" hidden></section>
+              <section class="app-media-section" aria-label="应用宣传图">
+                <div class="asc-status-heading"><h4>宣传图</h4><button type="button" class="button secondary small" id="fetchAppMediaBtn">获取宣传图</button></div>
+                <div id="appMediaMessage" class="asc-update-time" role="status"></div>
+                <div id="appMediaGallery" class="app-media-gallery"></div>
+              </section>
               <div class="section-divider"></div>
               <div class="field-grid three">
                 <label class="field"><span>广告总开关</span><button type="button" class="switch-control" id="appAdToggle" data-toggle="app-ad" data-value="1" data-on-text="开启" data-off-text="关闭" aria-pressed="true"><span class="switch-knob"></span><strong>开启</strong></button></label>
@@ -327,6 +333,14 @@
     </div>
   </div>
 
+  <dialog id="statusChangesDialog" class="account-app-dialog" aria-labelledby="statusChangesTitle">
+    <div class="account-app-shell">
+      <div class="modal-header"><h2 id="statusChangesTitle">状态变化</h2><button type="button" class="close-button" id="closeStatusChangesBtn" aria-label="关闭状态变化">×</button></div>
+      <div class="status-changes-actions"><button type="button" class="button secondary small" id="readStatusChangesBtn">全部标记已读</button></div>
+      <div id="statusChangesList" class="account-app-list"></div>
+    </div>
+  </dialog>
+
   <dialog id="accountAppDialog" class="account-app-dialog" aria-labelledby="accountAppTitle">
     <div class="account-app-shell">
       <div class="modal-header"><h2 id="accountAppTitle">选择 App</h2><button type="button" class="close-button" id="closeAccountAppBtn" aria-label="关闭应用列表">×</button></div>
@@ -340,11 +354,11 @@
   <div class="loading-overlay" id="loadingOverlay" hidden>
     <div class="loading-card"><span class="spinner"></span><span id="loadingText">正在处理…</span></div>
   </div>
-  <script src="agreement-page.js?v=20261210-10"></script>
-  <script src="agreement-editor.js?v=20261210-10"></script>
+  <script src="agreement-page.js?v=20261210-11"></script>
+  <script src="agreement-editor.js?v=20261210-11"></script>
   <script src="config-json.js?v=20261113-5"></script>
-  <script src="mobile-api.js?v=20261210-10"></script>
-  <script src="appstore-connect.js?v=20261210-10"></script>
-  <script src="renderer.js?v=20261210-10"></script>
+  <script src="mobile-api.js?v=20261210-11"></script>
+  <script src="appstore-connect.js?v=20261210-11"></script>
+  <script src="renderer.js?v=20261210-11"></script>
 </body>
 </html>

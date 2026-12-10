@@ -9,6 +9,8 @@
   let fetching = false;
   const hydration = new Map();
   const catalogCache = new Map();
+  const mediaCache = new Map();
+  const changeCache = new Map();
   const CATALOG_CACHE_PREFIX = 'config-platform.asc-catalog.v1:';
   let cacheWarningShown = false;
   const $ = (id) => document.getElementById(id);
@@ -38,7 +40,11 @@
   };
 
   const catalogKey = (connection, subjectId, environment) => CATALOG_CACHE_PREFIX + JSON.stringify([repository(connection), subjectId, environment]);
-  const catalogApps = (apps) => (Array.isArray(apps) ? apps : []).filter((app) => app && /^\d+$/.test(app.appId) && typeof app.bundleId === 'string' && app.bundleId).map((app) => ({ appId: String(app.appId), bundleId: app.bundleId, name: String(app.name || app.appId) }));
+  const imageUrl = (value) => {
+    try { const url = new URL(value); return url.protocol === 'https:' && url.hostname.endsWith('.mzstatic.com') ? url.href : ''; }
+    catch { return ''; }
+  };
+  const catalogApps = (apps) => (Array.isArray(apps) ? apps : []).filter((app) => app && /^\d+$/.test(app.appId) && typeof app.bundleId === 'string' && app.bundleId).map((app) => ({ appId: String(app.appId), bundleId: app.bundleId, name: String(app.name || app.appId), iconUrl: imageUrl(app.iconUrl) }));
 
   function cachedCatalog(connection, subjectId, environment) {
     const key = catalogKey(connection, subjectId, environment);
@@ -80,6 +86,7 @@
         renderAccountApps();
       }
     }
+    if (repository(connection) === repository()) context.renderList();
   }
 
   async function github(connection, method, path, body) {
@@ -109,7 +116,7 @@
     if (!app?.subjectId) return { label: '未分配主体', tone: 'muted' };
     const saved = snapshots.get(snapshotKey(app));
     const status = identityMatches(app, saved) ? saved : null;
-    if (status?.data) return { ...status, label: ({ online: '已上线', removed: '已下架', unreleased: '未上线' })[status.data.release] || '状态未知', tone: status.error ? 'warning' : status.data.release === 'online' ? 'online' : 'muted' };
+    if (status?.data) return { ...status, label: ({ online: '已上线', removed: '已下架', unreleased: '未上线' })[status.data.release] || '状态未知', tone: status.data.release === 'online' ? 'online' : ['removed', 'unreleased'].includes(status.data.release) ? 'offline' : 'muted' };
     if (status?.error) return { ...status, label: '获取失败', tone: 'warning' };
     if (!environment(app)) return { label: '未配置账号', tone: 'muted' };
     if (!app.packageName && !app.appStoreUrl) return { label: '缺少应用标识', tone: 'muted' };
@@ -122,6 +129,18 @@
     return `<span class="asc-list-status ${status.tone}" title="${escape(title)}">${escape(status.label)}${status.error && status.data ? ' · 更新失败' : ''}</span>`;
   }
 
+  function iconMarkup(app) {
+    const status = value(app);
+    let icon = imageUrl(status.data?.iconUrl) || imageUrl(cachedMedia(app)?.iconUrl);
+    if (!icon && app?.subjectId) {
+      const catalog = cachedCatalog(context.connection(), app.subjectId, environment(app));
+      let appId = '';
+      try { appId = window.desktopAPI.appStoreReference(app.appStoreUrl).appId; } catch { /* Bundle ID can still match. */ }
+      icon = catalog?.apps.find((item) => appId ? item.appId === appId : item.bundleId === app.packageName)?.iconUrl || '';
+    }
+    return `<span class="file-icon app-logo" aria-hidden="true"><span>${escape((app?.name || '应').slice(0, 1))}</span>${icon ? `<img src="${escape(icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span>`;
+  }
+
   function renderDetail(app) {
     detailApp = app;
     const element = $('ascAppStatus');
@@ -131,10 +150,11 @@
     const latest = status.data?.latest;
     const live = status.data?.live;
     const rejected = latest && ['REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'].includes(latest.state);
-    element.innerHTML = `<div class="asc-status-heading"><h4>App Store Connect</h4><button type="button" class="text-button" id="refreshAscStatus" ${fetching ? 'disabled' : ''}>${fetching ? '获取中…' : '获取状态'}</button></div>
+    element.innerHTML = `<div class="asc-status-heading"><div class="asc-detail-identity">${iconMarkup(app)}<h4>App Store Connect</h4></div><button type="button" class="text-button" id="refreshAscStatus" ${fetching ? 'disabled' : ''}>${fetching ? '获取中…' : '获取审核状态'}</button></div>
       <dl class="asc-status-values"><div><dt>上线状态</dt><dd class="${status.tone}">${escape(status.label)}</dd></div><div><dt>线上版本</dt><dd>${escape(live?.version || '—')}</dd></div><div><dt>最新版本</dt><dd>${escape(latest?.version || '—')}</dd></div><div><dt>审核状态</dt><dd class="${rejected ? 'warning' : ''}">${escape(latest ? states[latest.state] || latest.state : status.data ? '尚无 iOS 版本' : '—')}</dd></div></dl>
       ${status.data ? `<p class="asc-update-time">${escape(new Date(status.data.checkedAt).toLocaleString())} 更新</p>` : ''}
       ${status.error ? `<p class="asc-status-error" role="alert">${escape(status.error)}${status.data ? '，当前保留上次查询结果' : ''}</p>` : !environment(app) ? '<p class="asc-update-time">在主体设置中填写 GitHub Environment</p>' : ''}`;
+    renderMedia(app);
   }
 
   function repaint() {
@@ -145,19 +165,191 @@
   function applyResults(connection, result) {
     for (const [path, item] of Object.entries(result.apps || {})) snapshots.set(`${repository(connection)}:${path}`, item);
     applyCatalogs(connection, result.catalogs);
+    if (Array.isArray(result.changes)) applyChanges(connection, result.changes);
     if (repository(connection) === repository()) repaint();
+  }
+
+  function storedJson(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null') || fallback; } catch { return fallback; }
+  }
+
+  function saveLocal(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Keep the in-memory result available. */ }
+  }
+
+  const changesKey = (repo = repository()) => `config-platform.asc-changes.v1:${repo}`;
+  const readChangesKey = () => `config-platform.asc-changes-read.v1:${repository()}`;
+
+  function currentChanges() {
+    if (!context.connection()) return [];
+    const repo = repository();
+    if (!changeCache.has(repo)) changeCache.set(repo, storedJson(changesKey(repo), []));
+    return changeCache.get(repo).filter((event) => event.type === 'online-count' || context.apps().some((app) => basePath(app) === event.path && app.subjectId === event.subjectId && environment(app) === event.environment));
+  }
+
+  function applyChanges(connection, changes) {
+    if (!Array.isArray(changes)) return;
+    const repo = repository(connection);
+    const previous = changeCache.get(repo) || storedJson(changesKey(repo), []);
+    const combined = new Map(previous.map((event) => [event.id, event]));
+    for (const event of changes) if (event && typeof event.id === 'string' && ['online-count', 'review'].includes(event.type)) combined.set(event.id, event);
+    const events = [...combined.values()].sort((a, b) => String(a.checkedAt).localeCompare(String(b.checkedAt))).slice(-200);
+    changeCache.set(repo, events);
+    saveLocal(changesKey(repo), events);
+    if (repo === repository()) renderChanges();
+  }
+
+  function renderChanges() {
+    const events = currentChanges();
+    const read = new Set(storedJson(readChangesKey(), []));
+    const unread = events.filter((event) => !read.has(event.id)).length;
+    $('statusChangesCount').hidden = !unread;
+    $('statusChangesCount').textContent = String(unread);
+    $('openStatusChangesBtn').classList.toggle('has-unread', unread > 0);
+    $('openStatusChangesBtn').setAttribute('aria-label', unread ? `${unread} 条未读状态变化` : '查看状态变化');
+    $('statusChangesList').innerHTML = events.length ? [...events].reverse().map((event) => {
+      const message = event.type === 'online-count' ? `已上线数量：${event.before} → ${event.after}` : `${event.name}：${states[event.before] || event.before} → ${states[event.after] || event.after}`;
+      return `<article class="status-change-item ${read.has(event.id) ? '' : 'unread'}"><strong>${escape(message)}</strong><time>${escape(new Date(event.checkedAt).toLocaleString())}</time>${event.path ? `<button type="button" class="text-button" data-change-path="${escape(event.path)}">查看应用</button>` : ''}</article>`;
+    }).join('') : '<p class="asc-update-time">暂无状态变化</p>';
+  }
+
+  const mediaKey = (app, connection = context.connection()) => `config-platform.asc-media.v1:${JSON.stringify([repository(connection), basePath(app), app.subjectId || '', environment(app), app.packageName || '', app.appStoreUrl || ''])}`;
+  let mediaFetching = false;
+
+  function cachedMedia(app) {
+    const key = mediaKey(app);
+    if (!mediaCache.has(key)) {
+      const saved = storedJson(key, null);
+      if (saved) mediaCache.set(key, saved);
+    }
+    return mediaCache.get(key);
+  }
+
+  function renderMedia(app) {
+    const button = $('fetchAppMediaBtn');
+    if (!app) {
+      $('appMediaGallery').innerHTML = '';
+      $('appMediaMessage').textContent = '';
+      return;
+    }
+    button.disabled = mediaFetching;
+    button.textContent = mediaFetching ? '获取中…' : '获取宣传图';
+    const saved = cachedMedia(app);
+    if (!mediaFetching) $('appMediaMessage').textContent = saved ? `${saved.images.length} 张 · ${new Date(saved.checkedAt).toLocaleString()} 更新` : '';
+    $('appMediaGallery').innerHTML = (saved?.images || []).map((item, index) => {
+      const url = imageUrl(item.url);
+      if (!url) return '';
+      return `<figure class="app-media-item"><a href="${escape(url)}" target="_blank" rel="noopener noreferrer" aria-label="查看宣传图 ${index + 1}"><img src="${escape(url)}" alt="${escape(item.device || '应用')} 宣传图 ${index + 1}" loading="lazy" referrerpolicy="no-referrer" /></a><figcaption><span>${escape(item.device || '')} ${escape(item.locale || '')}</span><button type="button" class="text-button" data-download-media="${index}">下载</button></figcaption></figure>`;
+    }).join('');
+  }
+
+  async function fetchMedia() {
+    if (mediaFetching || !detailApp) return;
+    const app = { ...detailApp };
+    const connection = { ...context.connection() };
+    if (!connection.repo || !environment(app)) return context.notify('请先保存应用的主体账号配置', 'error');
+    const key = mediaKey(app, connection);
+    const current = () => detailApp && mediaKey(detailApp) === key;
+    let runUrl = `https://github.com/${connection.repo}/actions/workflows/${WORKFLOW}`;
+    mediaFetching = true;
+    renderMedia(app);
+    $('appMediaMessage').textContent = '正在获取宣传图…';
+    const progress = (message) => {
+      if (!current()) return;
+      $('appMediaMessage').replaceChildren(document.createTextNode(message + ' '));
+      const link = document.createElement('a');
+      link.href = runUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = '查看 Action';
+      $('appMediaMessage').appendChild(link);
+    };
+    let errorMessage = '';
+    try {
+      await ensureWorkflow(connection);
+      const info = await github(connection, 'GET', '');
+      const requestId = crypto.randomUUID();
+      await github(connection, 'POST', `/actions/workflows/${WORKFLOW}/dispatches`, {
+        ref: info.default_branch, inputs: { request_id: requestId, targets: JSON.stringify([basePath(app)]), mode: 'media' }
+      });
+      const started = Date.now();
+      progress('正在排队获取宣传图…');
+      while (Date.now() - started < 20 * 60 * 1000) {
+        await delay(6000);
+        const result = await file(connection, `.appstore-connect/media/runs/${requestId}.json`);
+        if (result?.content) {
+          const payload = JSON.parse(decode(result.content));
+          const item = payload.apps?.[basePath(app)];
+          if (payload.requestId !== requestId || !identityMatches(app, item)) throw new Error('应用或账号配置已改变，请重新获取宣传图');
+          if (item.error || !item.data) throw new Error(item.error || '未获取到宣传图');
+          const saved = { ...item.data, images: (item.data.images || []).filter((image) => imageUrl(image.url)) };
+          mediaCache.set(key, saved);
+          saveLocal(key, saved);
+          if (repository(connection) === repository()) repaint();
+          if (!saved.images.length) errorMessage = '当前应用没有可获取的商店截图';
+          return;
+        }
+        const runs = await github(connection, 'GET', `/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=50`);
+        const run = runs.workflow_runs?.find((item) => item.display_title === `App Store status · ${requestId}`);
+        if (run) {
+          runUrl = run.html_url;
+          if (run.status === 'completed' && run.conclusion !== 'success') throw new Error(`获取失败（${run.conclusion}），请查看 Action`);
+          progress(run.status === 'waiting' ? '等待账号 Environment 审批' : run.status === 'queued' ? '正在排队获取宣传图…' : '正在获取宣传图…');
+        }
+      }
+      throw new Error('宣传图获取超时，请查看 Action 后重试');
+    } catch (error) { errorMessage = error.message; }
+    finally {
+      mediaFetching = false;
+      if (detailApp) renderMedia(detailApp);
+      if (current() && errorMessage) progress(errorMessage);
+    }
+  }
+
+  async function downloadMedia(index, button) {
+    const item = detailApp && cachedMedia(detailApp)?.images[Number(index)];
+    const url = imageUrl(item?.url);
+    if (!url) return;
+    const appName = detailApp?.name || 'app';
+    button.disabled = true;
+    button.textContent = '下载中…';
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(30000), credentials: 'omit' });
+      if (!response.ok) throw new Error('下载失败');
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+      anchor.href = objectUrl;
+      anchor.download = `${String(appName).replace(/[\\/:*?"<>|]/g, '-')}-${Number(index) + 1}.${extension}`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+    } catch {
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      context.notify('已打开原图，可长按或右键保存');
+    } finally { button.disabled = false; button.textContent = '下载'; }
   }
 
   // Navigation reads saved results only. It never dispatches a workflow or queries Apple.
   async function hydrate() {
     const connection = context.connection();
+    renderChanges();
     if (!connection) return;
     const repo = repository(connection);
     if (hydration.has(repo)) return hydration.get(repo);
     const task = (async () => {
       const results = await Promise.allSettled([
         file(connection, '.appstore-connect/latest.json').then((saved) => { if (saved?.content) applyResults(connection, JSON.parse(decode(saved.content))); }),
-        file(connection, '.appstore-connect/catalogs/latest.json').then((saved) => { if (saved?.content) applyCatalogs(connection, JSON.parse(decode(saved.content)).catalogs); })
+        file(connection, '.appstore-connect/catalogs/latest.json').then((saved) => { if (saved?.content) applyCatalogs(connection, JSON.parse(decode(saved.content)).catalogs); }),
+        file(connection, '.appstore-connect/changes.json').then((saved) => { if (saved?.content) applyChanges(connection, JSON.parse(decode(saved.content)).changes || []); })
       ]);
       const failed = results.find((result) => result.status === 'rejected');
       if (failed && repository(connection) === repository()) showNotice(`读取上次查询结果失败：${failed.reason.message}`);
@@ -285,7 +477,7 @@
     if (!picker) return;
     const search = $('accountAppSearch').value.trim().toLocaleLowerCase();
     const apps = picker.apps.filter((app) => `${app.name} ${app.appId} ${app.bundleId}`.toLocaleLowerCase().includes(search));
-    list.innerHTML = apps.map((app) => `<button type="button" class="account-app-option" data-account-app="${escape(app.appId)}"><strong>${escape(app.name)}</strong><span>${escape(app.bundleId)}</span><span>商店 ID ${escape(app.appId)}</span></button>`).join('');
+    list.innerHTML = apps.map((app) => `<button type="button" class="account-app-option account-app-with-logo" data-account-app="${escape(app.appId)}"><span class="file-icon app-logo" aria-hidden="true"><span>${escape(app.name.slice(0, 1))}</span>${imageUrl(app.iconUrl) ? `<img src="${escape(imageUrl(app.iconUrl))}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}</span><span class="account-app-copy"><strong>${escape(app.name)}</strong><span>${escape(app.bundleId)}</span><span>商店 ID ${escape(app.appId)}</span></span></button>`).join('');
     if (picker.loaded) {
       const count = apps.length ? `${apps.length} 个 App` : search ? '没有匹配的 App' : '该账号没有可访问的 App';
       const time = picker.checkedAt ? ` · 缓存于 ${new Date(picker.checkedAt).toLocaleString()}` : '';
@@ -396,6 +588,29 @@
     bind(value) {
       context = value;
       $('ascInstallWorkflow').addEventListener('click', installWorkflow);
+      $('fetchAppMediaBtn').addEventListener('click', () => void fetchMedia());
+      $('appMediaGallery').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-download-media]');
+        if (button) void downloadMedia(button.dataset.downloadMedia, button);
+      });
+      document.addEventListener('error', (event) => {
+        if (event.target.matches?.('.app-logo img')) event.target.remove();
+      }, true);
+      $('openStatusChangesBtn').addEventListener('click', () => { renderChanges(); $('statusChangesDialog').showModal(); });
+      $('closeStatusChangesBtn').addEventListener('click', () => $('statusChangesDialog').close());
+      $('readStatusChangesBtn').addEventListener('click', () => {
+        saveLocal(readChangesKey(), currentChanges().map((event) => event.id));
+        renderChanges();
+      });
+      $('statusChangesList').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-change-path]');
+        if (button && context.apps().some((app) => basePath(app) === button.dataset.changePath)) {
+          $('statusChangesDialog').close();
+          context.openApp(button.dataset.changePath);
+        }
+      });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) void hydrate(); });
+      setInterval(() => { if (!document.hidden && context.connection() && !fetching) void hydrate(); }, 5 * 60 * 1000);
       $('closeAccountAppBtn').addEventListener('click', () => $('accountAppDialog').close());
       $('accountAppDialog').addEventListener('close', () => { pickerSequence += 1; picker = null; });
       $('accountAppSearch').addEventListener('input', renderAccountApps);
@@ -416,8 +631,8 @@
       $('fetchAppStatusesBtn').addEventListener('click', () => void refresh(undefined, true));
       $('ascFetchNotice').addEventListener('click', (event) => { if (event.target.closest('#dismissAscNotice')) showNotice(''); });
     },
-    listMarkup, renderDetail, hydrate, openSubject, openAppPicker,
+    listMarkup, iconMarkup, renderDetail, hydrate, openSubject, openAppPicker,
     subjectConfig() { return $('ascEnvironment').value.trim() ? { environment: $('ascEnvironment').value.trim() } : null; },
-    clearDetail() { detailApp = null; }
+    clearDetail() { detailApp = null; renderChanges(); renderMedia(null); }
   };
 })();

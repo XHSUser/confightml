@@ -737,3 +737,46 @@ body { background-color: var(--color-paper); }
   .account-app-toolbar input { flex-basis: 100%; font-size: 16px; }
   .account-app-toolbar .button { margin-left: auto; }
 }
+
+/* App identity, release state, media and changes share the existing semantic palette. */
+.app-logo { position: relative; flex: 0 0 40px; width: 40px; height: 40px; overflow: hidden; border-radius: var(--radius-control); color: var(--color-accent); background: var(--color-accent-soft); font-family: var(--font-body); font-size: var(--text-base); }
+.app-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.asc-list-status { justify-self: start; padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-control); font-weight: 700; }
+.asc-list-status.online { color: var(--color-jade); background: var(--color-jade-soft); }
+.asc-list-status.offline { color: var(--color-error); background: var(--color-error-soft); }
+.asc-status-values .offline { color: var(--color-error); }
+.asc-detail-identity { display: flex; min-width: 0; align-items: center; gap: var(--space-sm); }
+.account-app-option.account-app-with-logo { display: flex; align-items: center; gap: var(--space-sm); }
+.account-app-copy { display: grid; gap: var(--space-2xs); min-width: 0; }
+.account-app-copy strong { color: var(--color-ink); }
+.account-app-dialog .modal-header { position: relative; min-height: 44px; padding-top: 0; align-items: center; gap: var(--space-xs); }
+.account-app-dialog .modal-header::before { display: none; }
+.account-app-dialog .modal-header h2 { margin: 0; padding-right: 0; }
+.account-app-dialog .modal-header .close-button { position: static; flex: 0 0 44px; margin-left: auto; }
+.status-changes-button { white-space: nowrap; gap: var(--space-xs); }
+.status-changes-button.has-unread, .topbar .status-changes-button.has-unread { color: var(--color-seal-ink); background: var(--color-seal); border-color: var(--color-seal); }
+.status-changes-button span { display: inline-grid; min-width: 22px; min-height: 22px; place-items: center; font-weight: 700; }
+.status-changes-button span[hidden] { display: none; }
+.status-changes-actions { display: flex; justify-content: end; }
+.status-change-item { display: grid; gap: var(--space-xs); padding-block: var(--space-md); border-bottom: var(--rule-width) solid var(--color-rule); overflow-wrap: anywhere; }
+.status-change-item.unread { color: var(--color-seal); }
+.status-change-item time { color: var(--color-ink-2); font-size: var(--text-sm); }
+.status-change-item button { justify-self: start; min-height: 44px; }
+.app-media-section { display: grid; gap: var(--space-sm); margin-top: var(--space-md); padding-top: var(--space-md); }
+.app-media-section .asc-status-heading { flex-wrap: wrap; }
+.app-media-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: var(--space-md); }
+.app-media-item { display: flex; flex-direction: column; min-width: 0; margin: 0; }
+.app-media-item > a { display: flex; align-items: center; justify-content: center; min-height: 200px; background: var(--color-paper-2); border-radius: var(--radius-control); overflow: hidden; }
+.app-media-item img { display: block; max-width: 100%; max-height: 360px; width: auto; height: auto; object-fit: contain; }
+.app-media-item figcaption { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); margin-top: var(--space-xs); color: var(--color-ink-2); font-size: var(--text-sm); }
+.app-media-item figcaption span { min-width: 0; overflow-wrap: anywhere; }
+.app-media-item button { min-height: 44px; flex: 0 0 auto; white-space: nowrap; }
+.app-media-item a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+#appMediaMessage a { color: var(--color-accent); text-decoration: underline; }
+@media (max-width: 760px) {
+  .topbar .brand { flex-wrap: wrap; min-width: 0; gap: var(--space-xs); }
+  .topbar { height: auto; min-height: 70px; }
+  .status-changes-button { min-height: 44px; }
+  .asc-status-heading { flex-wrap: wrap; }
+  .asc-status-heading .text-button { min-height: 44px; }
+}
