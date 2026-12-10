@@ -238,6 +238,7 @@
 
   function closeModal(element) {
     element.hidden = true;
+    if (element === ui.subjectModal) window.appStoreConnect.closeSubject();
     if (element === ui.agreementEditorModal) {
       agreementEditorSequence += 1;
       agreementEditor.clear();
@@ -382,6 +383,7 @@
     ui.subjectModalTitle.textContent = subject ? '编辑主体' : '创建主体';
     ui.subjectId.value = subject?.id || '';
     ui.subjectName.value = subject?.name || '';
+    void window.appStoreConnect.openSubject(subject);
     agreementDraft = {};
     AGREEMENT_FIELDS.forEach(([key]) => {
       const value = agreementValue(subject, key);
@@ -520,6 +522,10 @@
       const result = await request(() => window.desktopAPI.saveSubject(activeConnection().id, input), '正在同步主体协议配置…');
       state.subjects = result.subjects || state.subjects;
       state.activeSubjectId = result.subject.id;
+      if (!ui.subjectId.value.trim()) {
+        ui.subjectId.value = result.subject.id;
+        void window.appStoreConnect.openSubject(result.subject);
+      }
       renderSubjectSelect();
       renderAppSubjectSelect();
       notifySubjectSaved(result, '主体协议配置已同步');
@@ -600,7 +606,7 @@
     ui.appList.innerHTML = filtered.map((app) => `
       <button class="app-item ${app.path === state.selectedPath ? 'active' : ''}" data-app-path="${escapeHtml(app.path)}" title="${escapeHtml(app.name)}" ${app.path === state.selectedPath ? 'aria-current="page"' : ''}>
         <span class="file-icon" aria-hidden="true">${escapeHtml((app.name || '应').slice(0, 1))}</span>
-        <span class="app-item-name">${escapeHtml(app.name)}</span>
+        <span class="app-item-summary"><span class="app-item-name">${escapeHtml(app.name)}</span>${window.appStoreConnect.listMarkup(app)}</span>
       </button>`).join('');
   }
 
@@ -670,6 +676,7 @@
     state.selectedPath = null;
     state.current = null;
     state.currentMetadata = null;
+    window.appStoreConnect.clearDetail();
     state.currentSha = null;
     state.commonFilePath = null;
     setDetailPage(false);
@@ -805,7 +812,7 @@
   }
 
   function renderEditor() {
-    if (!state.current) { setEditorVisible(false); return; }
+    if (!state.current) { window.appStoreConnect.clearDetail(); setEditorVisible(false); return; }
     state.validationAttempted = false;
     ui.editorSections.querySelectorAll('.has-error').forEach((tab) => tab.classList.remove('has-error'));
     if (Array.isArray(state.current)) state.current = { paylist: state.current };
@@ -840,13 +847,15 @@
     ui.editorMetaText.textContent = '已加载';
     const editingVersion = Boolean(state.currentMetadata?.commonFileName);
     ui.versionStatusBadge.hidden = !editingVersion;
-    ui.versionStatusBadge.textContent = editingVersion ? (state.currentMetadata.status === 'online' ? '已上线' : '审核中') : '';
+    ui.versionStatusBadge.textContent = editingVersion ? (state.currentMetadata.status === 'online' ? '配置已上线' : '配置审核中') : '';
     ui.versionStatusBadge.className = `editor-version-status ${state.currentMetadata.status === 'online' ? 'online' : 'review'}`;
     ui.saveState.textContent = '';
     ui.saveState.className = 'save-state';
     setDetailPage(true);
     setEditorVisible(true);
     renderVersionManager();
+    window.appStoreConnect.renderDetail(state.currentMetadata);
+    void window.appStoreConnect.refresh([state.currentMetadata]);
   }
 
   function renderVersionManager() {
@@ -1000,6 +1009,7 @@
   }
 
   async function loadApps({ selectFirst = false } = {}) {
+    window.appStoreConnect.clearDetail();
     state.loadAppSequence += 1;
     const connection = activeConnection();
     if (!connection) {
@@ -1029,6 +1039,7 @@
         setDetailPage(false);
       }
       renderAppList();
+      void window.appStoreConnect.refresh();
       if (state.selectedPath) await loadApp(state.selectedPath); else renderEditor();
     } catch (error) {
       state.apps = [];
@@ -1603,6 +1614,12 @@
   ui.agreementEditorToolbar.addEventListener('click', handleAgreementEditorToolbar);
   ui.deleteConnectionBtn.addEventListener('click', deleteConnection);
   ui.newConnectionBtn.addEventListener('click', () => openConnectionModal());
+  window.appStoreConnect.bind({
+    connection: activeConnection,
+    apps: () => state.apps,
+    subjectId: () => ui.subjectId.value.trim(),
+    renderList: renderAppList
+  });
   ui.refreshAppsBtn.addEventListener('click', () => loadApps());
   ui.appSearch.addEventListener('input', renderAppList);
   ui.appList.addEventListener('click', (event) => { const item = event.target.closest('[data-app-path]'); if (item) openApp(item.dataset.appPath); });

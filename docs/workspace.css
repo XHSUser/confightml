@@ -652,3 +652,36 @@ body { background-color: var(--color-paper); }
   #agreementEditorModal[data-compact-viewport] .agreement-editor-toolbar button { flex: 0 0 auto; }
 
 }
+
+/* Apple status is separate from the platform's manually managed config versions. */
+.app-item-summary { display: grid; gap: var(--space-2xs); flex: 1; min-width: 0; text-align: left; }
+.app-item-summary .app-item-name { display: block; }
+.asc-list-status { display: block; font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); overflow-wrap: anywhere; }
+.asc-list-status.online, .asc-status-values .online { color: var(--color-jade); }
+.asc-list-status.warning, .asc-status-values .warning, .asc-status-error { color: var(--color-error); }
+.asc-app-status { display: grid; gap: var(--space-sm); margin-top: var(--space-md); padding-block: var(--space-md); border-block: var(--rule-width) solid var(--color-rule); }
+.asc-app-status[hidden] { display: none; }
+.asc-status-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.asc-status-heading h4 { font-size: var(--text-base); }
+.asc-status-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-md); margin: 0; }
+.asc-status-values > div { min-width: 0; }
+.asc-status-values dt { margin-bottom: var(--space-2xs); color: var(--color-ink-2); font-size: var(--text-sm); }
+.asc-status-values dd { margin: 0; color: var(--color-ink); font-size: var(--text-md); font-weight: 700; overflow-wrap: anywhere; }
+.asc-update-time, .asc-status-error, .asc-account-note, .asc-account-message { margin: 0; font-size: var(--text-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.asc-update-time, .asc-account-note, .asc-account-message { color: var(--color-ink-2); }
+.asc-account-settings { border-block: var(--rule-width) solid var(--color-rule); padding-block: var(--space-xs); }
+.asc-account-settings summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; color: var(--color-ink); }
+.asc-account-settings summary::after { content: '+'; margin-left: auto; }
+.asc-account-settings[open] summary::after { content: '−'; }
+.asc-account-settings[open] > :not(summary) { margin-top: var(--space-sm); }
+.asc-account-settings textarea { width: 100%; min-width: 0; padding: var(--space-xs); border: var(--rule-width) solid var(--color-control-rule); border-radius: var(--radius-control); background: var(--color-field); color: var(--color-ink); font-family: var(--font-code); resize: vertical; }
+.asc-account-actions { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; }
+.asc-account-settings summary:focus-visible, .asc-account-settings textarea:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .asc-status-values { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+  .asc-status-heading .text-button, .asc-account-actions button { min-height: 44px; }
+  .asc-account-settings input, .asc-account-settings textarea { font-size: 16px; }
+  .asc-account-settings .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .asc-account-actions { align-items: stretch; }
+  .asc-account-actions .button { flex: 1 1 auto; }
+}

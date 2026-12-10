@@ -2,13 +2,13 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://itunes.apple.com; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; frame-src 'self'; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; frame-src 'self'; script-src 'self';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>配置平台</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css?v=20261210-3" />
+  <link rel="stylesheet" href="workspace.css?v=20261210-4" />
 </head>
 <body>
   <div class="app-shell">
@@ -99,6 +99,7 @@
                 <label class="field"><span>商店链接</span><input id="appStoreUrl" type="url" placeholder="可选" /></label>
                 <label class="field"><span>所属主体 <strong class="required">必填</strong></span><select id="appSubjectSelect" data-required-field="所属主体" required><option value="">请选择主体</option></select></label>
               </div>
+              <section id="ascAppStatus" class="asc-app-status" aria-label="App Store Connect 状态" aria-live="polite" hidden></section>
               <div class="section-divider"></div>
               <div class="field-grid three">
                 <label class="field"><span>广告总开关</span><button type="button" class="switch-control" id="appAdToggle" data-toggle="app-ad" data-value="1" data-on-text="开启" data-off-text="关闭" aria-pressed="true"><span class="switch-knob"></span><strong>开启</strong></button></label>
@@ -215,6 +216,19 @@
       <form id="subjectForm">
         <input id="subjectId" type="hidden" />
         <label class="field"><span>主体名称 <strong class="required">必填</strong></span><input id="subjectName" type="text" placeholder="例如：上海某某科技有限公司" required /></label>
+        <details class="asc-account-settings">
+          <summary>App Store Connect 账号</summary>
+          <p class="asc-account-note">仅保存在当前浏览器，此主体的应用共用。使用团队 API 密钥。</p>
+          <div class="field-grid two">
+            <label class="field"><span>转发接口地址</span><input id="ascProxyUrl" type="url" placeholder="https://your-worker.workers.dev" autocomplete="off" /></label>
+            <label class="field"><span>接口访问令牌</span><input id="ascProxyToken" type="password" autocomplete="new-password" /></label>
+            <label class="field"><span>Issuer ID</span><input id="ascIssuerId" type="text" autocomplete="off" spellcheck="false" /></label>
+            <label class="field"><span>Key ID</span><input id="ascKeyId" type="text" autocomplete="off" spellcheck="false" /></label>
+          </div>
+          <label class="field"><span>.p8 私钥</span><textarea id="ascPrivateKey" rows="4" placeholder="粘贴完整 .p8 内容" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
+          <div class="asc-account-actions"><button type="button" id="ascSaveAccount" class="button secondary">保存账号并查询</button><button type="button" id="ascDeleteAccount" class="text-button danger-text" hidden>移除本地账号</button></div>
+          <p id="ascAccountMessage" class="asc-account-message" role="status"></p>
+        </details>
         <div class="agreement-editor">
           <div class="subsection-heading"><div><h4>协议入口</h4><p>填写后可直接预览或复制链接</p></div></div>
           <label class="agreement-row"><span>用户协议</span><input data-agreement="userAgreement" type="url" placeholder="https://" readonly /><span class="agreement-actions"><button type="button" class="text-button" data-agreement-action="edit-url" data-agreement-key="userAgreement">修改链接</button><button type="button" class="text-button" data-agreement-action="edit" data-agreement-key="userAgreement">编辑内容</button><button type="button" class="text-button" data-agreement-action="preview" data-agreement-key="userAgreement">预览</button><button type="button" class="text-button" data-agreement-action="copy" data-agreement-key="userAgreement">复制</button><button type="button" class="text-button" data-agreement-action="clear" data-agreement-key="userAgreement">清空</button></span></label>
@@ -320,10 +334,11 @@
   <div class="loading-overlay" id="loadingOverlay" hidden>
     <div class="loading-card"><span class="spinner"></span><span id="loadingText">正在处理…</span></div>
   </div>
-  <script src="agreement-page.js?v=20261210-3"></script>
-  <script src="agreement-editor.js?v=20261210-3"></script>
+  <script src="agreement-page.js?v=20261210-4"></script>
+  <script src="agreement-editor.js?v=20261210-4"></script>
   <script src="config-json.js?v=20261113-5"></script>
-  <script src="mobile-api.js?v=20261210-3"></script>
-  <script src="renderer.js?v=20261210-3"></script>
+  <script src="mobile-api.js?v=20261210-4"></script>
+  <script src="appstore-connect.js?v=20261210-4"></script>
+  <script src="renderer.js?v=20261210-4"></script>
 </body>
 </html>
