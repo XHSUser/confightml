@@ -13,6 +13,17 @@ on:
         required: false
         default: '[]'
         type: string
+      mode:
+        description: Query status or list apps for one subject account
+        required: false
+        default: status
+        type: choice
+        options: [status, catalog]
+      subject_id:
+        description: Subject identifier for an account app list
+        required: false
+        default: ''
+        type: string
 permissions:
   contents: read
 jobs:
@@ -27,6 +38,8 @@ jobs:
         env:
           ASC_REQUEST_ID: ${{ inputs.request_id }}
           ASC_TARGETS: ${{ inputs.targets }}
+          ASC_MODE: ${{ inputs.mode }}
+          ASC_SUBJECT_ID: ${{ inputs.subject_id }}
         run: python3 .github/scripts/config_platform_appstore.py prepare
       - uses: actions/upload-artifact@v4
         with:
@@ -76,6 +89,8 @@ jobs:
         env:
           ASC_REQUEST_ID: ${{ inputs.request_id }}
           ASC_TARGETS: ${{ inputs.targets }}
+          ASC_MODE: ${{ inputs.mode }}
+          ASC_SUBJECT_ID: ${{ inputs.subject_id }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

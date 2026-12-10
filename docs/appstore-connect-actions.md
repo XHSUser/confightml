@@ -44,3 +44,11 @@ Environment 必须允许工作流所在默认分支访问。设置了 Required r
 - GitHub Environment 与结果文件在同一个应用配置仓库中，电脑和手机读取相同数据。浏览器不需要保存 Apple 私钥。
 
 此流程只 GET Apple 应用与版本，不提交审核、发布版本、创建 GitHub Issues、发送聊天通知或修改应用的 JSON 配置。平台原有“配置已上线 / 配置审核中”继续由你手动控制。
+
+## 选择账号下的 App
+
+应用设置中，商店 ID 右侧的“选择 App”使用当前“所属主体”保存的 GitHub Environment 账号读取 App Store Connect 应用列表。列表包含该密钥有权限访问的未上架应用，自动读取全部分页，支持按名称、商店 ID 和包名搜索。点击一项填入商店 ID 和包名，然后保存配置。
+
+选择器会安装或更新本平台的查询流程。GitHub 令牌需要 Actions 读写、Contents 写入和 Workflows 写入权限。Apple 密钥仍保存在主体的 Environment Secrets；查询结果只包含应用名称、商店 ID 和包名。若 Environment 需要审批，通过选择器里的 Action 链接处理。关闭列表会停止网页等待，已启动的 Action 继续执行。
+
+账号列表通过现有工作流的 `mode=catalog` 和 `subject_id` 输入查询，结果存放在 `.appstore-connect/catalogs/runs/<request_id>.json`，保留最近 20 次，不覆盖已有 App 状态结果，也不会批量创建平台应用。

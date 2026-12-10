@@ -710,3 +710,30 @@ body { background-color: var(--color-paper); }
   .app-store-controls input { flex-basis: 100%; width: 100%; }
   .app-store-controls .button { flex: 1 1 auto; }
 }
+
+/* Account app selection uses the same fields and focus treatment as the editor. */
+.account-app-dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: var(--rule-width) solid var(--color-control-rule); border-radius: var(--radius-control); color: var(--color-ink); background: var(--color-surface); font-family: var(--font-body); }
+.account-app-dialog::backdrop { background: var(--color-overlay); }
+.account-app-shell { display: flex; flex-direction: column; gap: var(--space-sm); max-height: calc(100dvh - 34px); padding: var(--space-lg); }
+.account-app-dialog .modal-header { flex: 0 0 auto; margin: 0; min-width: 0; }
+.account-app-dialog .modal-header h2 { min-width: 0; padding-right: var(--space-xl); font-size: var(--text-lg); overflow-wrap: anywhere; }
+.account-app-toolbar { display: flex; flex: 0 0 auto; gap: var(--space-xs); min-width: 0; }
+.account-app-toolbar input { flex: 1 1 0; min-width: 0; min-height: 44px; padding: var(--space-xs) var(--space-sm); border: var(--rule-width) solid var(--color-control-rule); border-radius: var(--radius-control); color: var(--color-ink); background: var(--color-field); font: inherit; }
+.account-app-toolbar .button { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+.account-app-progress { flex: 0 0 auto; min-height: 24px; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.account-app-progress a { display: inline-flex; align-items: center; min-height: 44px; margin-left: var(--space-xs); color: var(--color-accent); }
+.account-app-progress a[hidden] { display: none; }
+.account-app-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.account-app-option { display: grid; gap: var(--space-2xs); width: 100%; min-height: 76px; padding: var(--space-sm); border: 0; border-bottom: var(--rule-width) solid var(--color-rule); border-radius: 0; color: var(--color-ink); background: transparent; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.account-app-option strong { font-size: var(--text-base); }
+.account-app-option span { color: var(--color-ink-2); font-size: var(--text-sm); }
+.account-app-option:hover { background: var(--color-accent-soft); }
+.account-app-option:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; background: var(--color-accent-soft); }
+.account-app-toolbar input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .account-app-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+  .account-app-shell { max-height: calc(100dvh - 18px); padding: var(--space-sm); }
+  .account-app-toolbar { flex-wrap: wrap; }
+  .account-app-toolbar input { flex-basis: 100%; font-size: 16px; }
+  .account-app-toolbar .button { margin-left: auto; }
+}

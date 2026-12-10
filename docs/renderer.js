@@ -1420,6 +1420,26 @@
     } catch (error) { showError(null, error); }
   }
 
+  function selectAccountApp() {
+    if (!state.current || fetchingStoreInfo || state.saving) return;
+    const connectionId = activeConnection()?.id;
+    const sequence = state.loadAppSequence;
+    const subjectId = ui.appSubjectSelect.value;
+    void window.appStoreConnect.openAppPicker(subjectId, (app) => {
+      if (activeConnection()?.id !== connectionId || state.loadAppSequence !== sequence || ui.appSubjectSelect.value !== subjectId) {
+        showToast('当前应用或主体已改变，请重新选择 App', 'error');
+        return;
+      }
+      ui.appStoreId.value = app.appId;
+      ui.appPackageName.value = app.bundleId;
+      ui.appStoreId.removeAttribute('aria-invalid');
+      ui.appPackageName.removeAttribute('aria-invalid');
+      ui.saveState.textContent = '待保存';
+      ui.saveState.className = 'save-state';
+      showToast('商店 ID 和包名已填充，请保存配置');
+    });
+  }
+
   function buildRequestUrl(connection, filePath) {
     const encodedPath = String(filePath).split('/').map((part) => encodeURIComponent(part)).join('/');
     return `https://api.github.com/repos/${connection.repo}/contents/${encodedPath}`;
@@ -1722,6 +1742,7 @@
   ui.saveAppBottomBtn.addEventListener('click', saveCurrentApp);
   ui.updateVersionBtn.addEventListener('click', () => void fetchStoreInfo(true));
   ui.fetchStoreInfoBtn.addEventListener('click', () => void fetchStoreInfo());
+  $('#selectAccountAppBtn').addEventListener('click', selectAccountApp);
   ui.copyStoreLinkBtn.addEventListener('click', copyStoreLink);
   ui.addPayBtn.addEventListener('click', addPay);
   ui.addSwitchBtn.addEventListener('click', addSwitch);

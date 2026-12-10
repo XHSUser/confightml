@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css?v=20261210-7" />
+  <link rel="stylesheet" href="workspace.css?v=20261210-8" />
 </head>
 <body>
   <div class="app-shell">
@@ -98,7 +98,7 @@
                 <label class="field"><span>应用名称 <strong class="required">必填</strong></span><input id="appDisplayName" type="text" placeholder="例如：我的工具" data-required-field="应用名称" required /></label>
                 <label class="field"><span>包名</span><input id="appPackageName" type="text" placeholder="可选" /></label>
                 <label class="field"><span>所属主体 <strong class="required">必填</strong></span><select id="appSubjectSelect" data-required-field="所属主体" required><option value="">请选择主体</option></select></label>
-                <div class="field app-store-field"><label for="appStoreId">商店 ID</label><div class="app-store-controls"><input id="appStoreId" type="text" inputmode="numeric" placeholder="例如 1234567890" autocomplete="off" spellcheck="false" /><button type="button" class="button secondary small" id="fetchStoreInfoBtn">获取</button><button type="button" class="button secondary small" id="copyStoreLinkBtn">复制链接</button></div></div>
+                <div class="field app-store-field"><label for="appStoreId">商店 ID</label><div class="app-store-controls"><input id="appStoreId" type="text" inputmode="numeric" placeholder="例如 1234567890" autocomplete="off" spellcheck="false" /><button type="button" class="button secondary small" id="selectAccountAppBtn">选择 App</button><button type="button" class="button secondary small" id="fetchStoreInfoBtn">获取</button><button type="button" class="button secondary small" id="copyStoreLinkBtn">复制链接</button></div></div>
               </div>
               <section id="ascAppStatus" class="asc-app-status" aria-label="App Store Connect 状态" aria-live="polite" hidden></section>
               <div class="section-divider"></div>
@@ -327,15 +327,24 @@
     </div>
   </div>
 
+  <dialog id="accountAppDialog" class="account-app-dialog" aria-labelledby="accountAppTitle">
+    <div class="account-app-shell">
+      <div class="modal-header"><h2 id="accountAppTitle">选择 App</h2><button type="button" class="close-button" id="closeAccountAppBtn" aria-label="关闭应用列表">×</button></div>
+      <div class="account-app-toolbar"><input id="accountAppSearch" type="search" placeholder="搜索名称、商店 ID 或包名" aria-label="搜索账号应用" autocomplete="off" /><button type="button" class="button secondary" id="reloadAccountAppsBtn">重新获取</button></div>
+      <div class="account-app-progress" role="status"><span id="accountAppMessage"></span><a id="accountAppRunLink" target="_blank" rel="noopener noreferrer" hidden>查看 Action</a></div>
+      <div id="accountAppList" class="account-app-list" aria-busy="false"></div>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status"></div>
   <div class="loading-overlay" id="loadingOverlay" hidden>
     <div class="loading-card"><span class="spinner"></span><span id="loadingText">正在处理…</span></div>
   </div>
-  <script src="agreement-page.js?v=20261210-7"></script>
-  <script src="agreement-editor.js?v=20261210-7"></script>
+  <script src="agreement-page.js?v=20261210-8"></script>
+  <script src="agreement-editor.js?v=20261210-8"></script>
   <script src="config-json.js?v=20261113-5"></script>
-  <script src="mobile-api.js?v=20261210-7"></script>
-  <script src="appstore-connect.js?v=20261210-7"></script>
-  <script src="renderer.js?v=20261210-7"></script>
+  <script src="mobile-api.js?v=20261210-8"></script>
+  <script src="appstore-connect.js?v=20261210-8"></script>
+  <script src="renderer.js?v=20261210-8"></script>
 </body>
 </html>

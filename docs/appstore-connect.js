@@ -189,14 +189,8 @@
     }
   }
 
-  async function installWorkflow() {
-    const connection = context.connection();
-    if (!connection) return;
-    const button = $('ascInstallWorkflow');
-    button.disabled = true;
-    const repo = connection.repo;
-    $('ascAccountMessage').textContent = '正在安装查询流程…';
-    try {
+  // Shared by manual installation and the account picker so older repositories upgrade in place.
+  async function ensureWorkflow(connection) {
       for (const [source, path] of [['config_platform_appstore.py', SCRIPT], ['appstore-connect-status.yml', `.github/workflows/${WORKFLOW}`]]) {
         const response = await fetch(new URL(`github-actions/${source}`, document.baseURI), { cache: 'no-store' });
         if (!response.ok) throw new Error('查询流程模板读取失败，请刷新网页');
@@ -207,10 +201,120 @@
         if (previousText === text) continue;
         await github(connection, 'PUT', `/contents/${encodePath(path)}`, { message: 'Install App Store Connect status workflow', content: encode(text), ...(previous?.sha ? { sha: previous.sha } : {}) });
       }
+  }
+
+  async function installWorkflow() {
+    const connection = context.connection();
+    if (!connection) return;
+    const button = $('ascInstallWorkflow');
+    button.disabled = true;
+    const repo = connection.repo;
+    $('ascAccountMessage').textContent = '正在安装查询流程…';
+    try {
+      await ensureWorkflow(connection);
       if (repository(connection) === repository()) $('ascAccountMessage').textContent = `查询流程已安装到 ${repo}；请配置 Environment Secrets 后点击顶部获取`;
     } catch (error) {
       if (repository(connection) === repository()) $('ascAccountMessage').textContent = error.message;
     } finally { button.disabled = false; }
+  }
+
+  let picker = null;
+  let pickerSequence = 0;
+
+  function pickerMessage(message, runUrl = '') {
+    $('accountAppMessage').textContent = message;
+    $('accountAppRunLink').hidden = !runUrl;
+    if (runUrl) $('accountAppRunLink').href = runUrl;
+  }
+
+  function renderAccountApps() {
+    const list = $('accountAppList');
+    if (!picker) return;
+    const search = $('accountAppSearch').value.trim().toLocaleLowerCase();
+    const apps = picker.apps.filter((app) => `${app.name} ${app.appId} ${app.bundleId}`.toLocaleLowerCase().includes(search));
+    list.innerHTML = apps.map((app) => `<button type="button" class="account-app-option" data-account-app="${escape(app.appId)}"><strong>${escape(app.name)}</strong><span>${escape(app.bundleId)}</span><span>商店 ID ${escape(app.appId)}</span></button>`).join('');
+    if (picker.loaded) pickerMessage(apps.length ? `${apps.length} 个 App` : search ? '没有匹配的 App' : '该账号没有可访问的 App');
+  }
+
+  async function loadAccountApps() {
+    if (!picker || picker.loading) return;
+    const selected = picker;
+    const sequence = ++pickerSequence;
+    const current = () => picker === selected && sequence === pickerSequence && $('accountAppDialog').open && repository(selected.connection) === repository();
+    const accountUnchanged = () => context.subjects().some((subject) => subject.id === selected.subjectId && subject.appStoreConnect?.environment === selected.environment);
+    selected.loading = true;
+    selected.loaded = false;
+    selected.apps = [];
+    $('accountAppList').innerHTML = '';
+    $('accountAppList').setAttribute('aria-busy', 'true');
+    $('reloadAccountAppsBtn').disabled = true;
+    pickerMessage('正在获取账号应用…');
+    let runUrl = '';
+    try {
+      await ensureWorkflow(selected.connection);
+      if (!current()) return;
+      if (!accountUnchanged()) throw new Error('主体账号已变更，请关闭后重新选择');
+      const info = await github(selected.connection, 'GET', '');
+      if (!current()) return;
+      const workflow = await github(selected.connection, 'GET', `/actions/workflows/${WORKFLOW}`);
+      if (workflow.state !== 'active') throw new Error('GitHub 查询流程已停用，请在 Actions 中启用');
+      if (!current()) return;
+      const requestId = crypto.randomUUID();
+      runUrl = `https://github.com/${selected.connection.repo}/actions/workflows/${WORKFLOW}`;
+      await github(selected.connection, 'POST', `/actions/workflows/${WORKFLOW}/dispatches`, {
+        ref: info.default_branch, inputs: { request_id: requestId, targets: '[]', mode: 'catalog', subject_id: selected.subjectId }
+      });
+      const started = Date.now();
+      if (!current()) return;
+      pickerMessage('正在排队获取账号应用…', runUrl);
+      while (current() && Date.now() - started < 20 * 60 * 1000) {
+        await delay(6000);
+        if (!current()) return;
+        if (!accountUnchanged()) throw new Error('主体账号已变更，请关闭后重新选择');
+        const saved = await file(selected.connection, `.appstore-connect/catalogs/runs/${requestId}.json`);
+        if (!current()) return;
+        if (saved?.content) {
+          const result = JSON.parse(decode(saved.content));
+          if (result.requestId !== requestId || result.subjectId !== selected.subjectId || result.environment !== selected.environment) throw new Error('账号应用列表不匹配，请重新获取');
+          if (result.error) throw new Error(result.error);
+          selected.apps = (result.apps || []).filter((app) => /^\d+$/.test(app.appId) && typeof app.bundleId === 'string' && app.bundleId);
+          selected.loaded = true;
+          renderAccountApps();
+          return;
+        }
+        const runs = await github(selected.connection, 'GET', `/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=50`);
+        if (!current()) return;
+        const run = runs.workflow_runs?.find((item) => item.display_title === `App Store status · ${requestId}`);
+        if (run) {
+          runUrl = run.html_url;
+          if (run.status === 'completed' && run.conclusion !== 'success') throw new Error(`获取失败（${run.conclusion}），请查看 Action 后重试`);
+          pickerMessage(run.status === 'waiting' ? '等待账号 Environment 审批，请在 GitHub 中处理' : run.status === 'queued' ? '正在排队获取账号应用…' : '正在获取并保存账号应用列表…', runUrl);
+        }
+      }
+      if (current()) throw new Error('获取超时，请查看 Action 后重新获取');
+    } catch (error) {
+      if (current()) pickerMessage(error.message, runUrl);
+    } finally {
+      selected.loading = false;
+      if (current()) {
+        $('accountAppList').setAttribute('aria-busy', 'false');
+        $('reloadAccountAppsBtn').disabled = false;
+      }
+    }
+  }
+
+  async function openAppPicker(subjectId, onSelect) {
+    const connection = context.connection();
+    const subject = context.subjects().find((item) => item.id === subjectId);
+    if (!connection) return context.notify('请先配置 GitHub 连接', 'error');
+    if (!subject?.appStoreConnect?.environment) return context.notify('请先在所属主体中保存 App Store Connect 账号配置', 'error');
+    pickerSequence += 1;
+    picker = { connection: { ...connection }, subjectId, environment: subject.appStoreConnect.environment, onSelect, apps: [], loading: false, loaded: false };
+    $('accountAppTitle').textContent = `${subject.name} · 选择 App`;
+    $('accountAppSearch').value = '';
+    $('accountAppDialog').showModal();
+    $('accountAppSearch').focus();
+    await loadAccountApps();
   }
 
   function openSubject(subject) {
@@ -225,11 +329,27 @@
     bind(value) {
       context = value;
       $('ascInstallWorkflow').addEventListener('click', installWorkflow);
+      $('closeAccountAppBtn').addEventListener('click', () => $('accountAppDialog').close());
+      $('accountAppDialog').addEventListener('close', () => { pickerSequence += 1; picker = null; });
+      $('accountAppSearch').addEventListener('input', renderAccountApps);
+      $('reloadAccountAppsBtn').addEventListener('click', () => void loadAccountApps());
+      $('accountAppList').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-account-app]');
+        const app = picker?.apps.find((item) => item.appId === button?.dataset.accountApp);
+        if (!app || !picker) return;
+        const selected = picker;
+        if (repository(selected.connection) !== repository() || !context.subjects().some((subject) => subject.id === selected.subjectId && subject.appStoreConnect?.environment === selected.environment)) {
+          pickerMessage('主体账号已变更，请关闭后重新选择');
+          return;
+        }
+        $('accountAppDialog').close();
+        selected.onSelect(app);
+      });
       $('ascAppStatus').addEventListener('click', (event) => { if (event.target.closest('#refreshAscStatus') && detailApp) void refresh([detailApp]); });
       $('fetchAppStatusesBtn').addEventListener('click', () => void refresh());
       $('ascFetchNotice').addEventListener('click', (event) => { if (event.target.closest('#dismissAscNotice')) showNotice(''); });
     },
-    listMarkup, renderDetail, hydrate, openSubject,
+    listMarkup, renderDetail, hydrate, openSubject, openAppPicker,
     subjectConfig() { return $('ascEnvironment').value.trim() ? { environment: $('ascEnvironment').value.trim() } : null; },
     clearDetail() { detailApp = null; }
   };
