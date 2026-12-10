@@ -201,7 +201,7 @@
         <input id="connectionId" type="hidden" />
         <label class="field"><span>配置名称</span><input id="connectionName" type="text" placeholder="例如：生产环境" /></label>
         <label class="field"><span>访问令牌 <strong class="required">必填</strong></span><input id="connectionToken" type="password" placeholder="请输入访问令牌" required /></label>
-        <label class="field"><span>远程地址 <strong class="required">必填</strong></span><input id="connectionRepo" type="text" placeholder="请输入远程仓库地址" required /></label>
+        <label class="field"><span>远程地址 <strong class="required">必填</strong></span><input id="connectionRepo" type="text" value="https://github.com/XHSUser/URL" placeholder="https://github.com/XHSUser/URL" required /></label>
         <div class="form-error" id="connectionError"></div>
         <div class="modal-actions"><button type="button" class="button danger ghost connection-delete" id="deleteConnectionBtn" hidden>删除配置</button><button type="button" class="button ghost" data-close-modal="connectionModal">取消</button><button type="submit" class="button primary">保存并连接</button></div>
       </form>
@@ -365,6 +365,6 @@
   <script src="config-json.js?v=20261113-5"></script>
   <script src="mobile-api.js?v=20261210-16"></script>
   <script src="appstore-connect.js?v=20261210-16"></script>
-  <script src="renderer.js?v=20261210-16"></script>
+  <script src="renderer.js?v=20261210-17"></script>
 </body>
 </html>

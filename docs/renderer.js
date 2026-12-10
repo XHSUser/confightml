@@ -1082,7 +1082,7 @@
     ui.connectionId.value = connection?.id || '';
     ui.connectionName.value = connection?.name || '';
     ui.connectionToken.value = connection?.token || '';
-    ui.connectionRepo.value = connection?.repo ? `https://github.com/${connection.repo}` : '';
+    ui.connectionRepo.value = connection?.repo ? `https://github.com/${connection.repo}` : 'https://github.com/XHSUser/URL';
     ui.deleteConnectionBtn.hidden = !connection;
     openModal(ui.connectionModal);
   }
