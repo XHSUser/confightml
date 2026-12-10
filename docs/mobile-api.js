@@ -249,12 +249,16 @@
       agreements[key] = { url };
       if (value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'content')) agreements[key].content = String(value.content || '');
     });
-    return { id: String(input?.id || randomId()), name, agreements };
+    const environment = String(input?.appStoreConnect?.environment || '').trim();
+    if (environment && !/^[A-Za-z0-9_-]{1,64}$/.test(environment)) throw new Error('GitHub Environment 只支持 1–64 个字母、数字、下划线或短横线');
+    return { id: String(input?.id || randomId()), name, agreements, appStoreConnect: environment ? { environment } : null };
   }
 
   async function saveSubject(connection, input, connectionId) {
     const { document, sha } = await readDirectory(connection);
     const subject = normaliseSubject(input);
+    const accountEnvironment = subject.appStoreConnect?.environment?.toLowerCase();
+    if (accountEnvironment && document.subjects.some((item) => item?.id !== subject.id && item?.appStoreConnect?.environment?.toLowerCase() === accountEnvironment)) throw new Error('该 GitHub Environment 已被其他主体使用，请为当前主体配置独立账号');
     const index = document.subjects.findIndex((item) => item?.id === subject.id);
     if (index >= 0) document.subjects[index] = { ...document.subjects[index], ...subject };
     else document.subjects.push(subject);

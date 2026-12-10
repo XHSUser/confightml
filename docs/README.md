@@ -54,6 +54,6 @@
 
 ## App Store Connect 上线和审核状态
 
-在主体设置的“App Store Connect 账号”中手动配置，每个主体共用一套 Apple 团队 API 密钥，主体之间隔离。账号只保存在当前浏览器，私钥导入为不可导出的 Web Crypto 密钥，不写入 GitHub 配置。应用用包名或商店链接匹配。应用列表显示上线状态，应用详情分别显示线上版本、最新 iOS 版本及其审核状态。
+默认显示全部主体的应用。顶部“获取 App 状态”按钮手动触发当前配置仓库中的 GitHub Actions，流程使用每个主体各自的 GitHub Environment Secrets 查询 Apple，并把上线和审核结果写回 `.appstore-connect/latest.json`。电脑和手机浏览器读取同一份结果，不需要服务器、浏览器扩展或设备端 Apple 私钥。
 
-GitHub Pages 需要配合本仓库 `appstore-connect-worker/` 中的只读转发接口使用。部署步骤、所需字段、刷新策略和状态范围见 [App Store Connect 接口说明](../appstore-connect-worker/README.md)。部署接口并填写账号后才会开始实际查询。未配置时显示“未配置账号”；查询失败时保留上次结果并显示错误。
+进入列表和详情只读取上次结果；保存主体、刷新列表不会触发 Apple 查询。详情也可单独获取一个应用。账号配置、流程安装和 GitHub 令牌权限见 [App Store Connect 配置说明](appstore-connect-actions.md)。

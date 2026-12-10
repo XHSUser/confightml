@@ -1,0 +1,46 @@
+# App Store Connect：手动通过 GitHub Actions 获取
+
+手机 Safari、电脑 Chrome / Edge 均使用同一网页。Apple 请求由 GitHub Actions 执行，无需自建服务器或浏览器扩展。没有定时任务，只有点击顶部“获取 App 状态”或详情“获取状态”时才触发。
+
+## 一次配置查询流程
+
+1. 打开配置平台，连接你存放 `peizhi.json` 的应用配置仓库。
+2. 编辑任意主体，展开“App Store Connect 账号”，点击“安装查询流程”。它会在**当前应用配置仓库的默认分支**添加或更新两个文件：
+   - `.github/workflows/config-platform-appstore-status.yml`
+   - `.github/scripts/config_platform_appstore.py`
+3. GitHub 访问令牌需要所选仓库的 **Actions: Read and write** 和 **Contents: Read and write**。网页安装或更新工作流还需要 **Workflows: Read and write**。经典 PAT 使用对应仓库权限及 `workflow` scope。
+4. 仓库设置中启用 Actions，允许官方 `actions/checkout`、`actions/upload-artifact` 和 `actions/download-artifact`；工作流的保存任务使用 `contents: write` 写回查询结果。如果默认分支禁止 Actions 直接写入，需允许此流程写入，否则查询会完成但结果保存失败。
+
+模板同时提供于当前网页的 `github-actions/` 目录，可手动放入上述目标位置；没有 Workflows 写入权限时请手动安装，再授予 Actions 触发和读取所需权限。安装按钮只修改带有本平台文件标识的流程，不覆盖同名的其他脚本。
+
+## 每个主体配置一个账号
+
+1. 在 App Store Connect 的“用户和访问 → 集成 → App Store Connect API”创建可读取相应应用和版本的**团队 API 密钥**，取得 Issuer ID、Key ID 和 `.p8` 内容。
+2. 在应用配置仓库的 **Settings → Environments** 中为每个主体创建独立 Environment，例如 `asc-company-a`、`asc-company-b`。
+3. 在各自 Environment 的 **Environment secrets** 中配置这三个同名 Secrets，值使用对应主体账号：
+
+   | Secret | 内容 |
+   | --- | --- |
+   | `ASC_ISSUER_ID` | Apple 团队 API 的 Issuer ID |
+   | `ASC_KEY_ID` | Apple API Key ID |
+   | `ASC_PRIVATE_KEY` | 完整 `.p8` 内容，包括 BEGIN / END 行与换行 |
+
+4. 在配置平台的对应主体设置中填写完全相同的 Environment 名称并保存主体。支持 1–64 个英文字母、数字、下划线和短横线。
+5. 应用填写 Bundle ID（平台“包名”）或含 `/id数字` 的 App Store 商店链接；两者同时填写时要求匹配同一个应用。
+
+Environment 必须允许工作流所在默认分支访问。设置了 Required reviewers 时，每次获取会等待 GitHub 审批，网页提供 Action 链接。不同主体应填写不同 Environment；密钥只保存在 GitHub Secrets，平台的 `peizhi.json` 只保存 Environment 名称。
+
+之前的浏览器本地 Apple 密钥不用于 Actions，需要手动添加到 GitHub Environment Secrets。无需再填写接口地址或接口令牌。
+
+## 获取与结果
+
+- 初次进入网页默认选择“全部主体”。可以手动筛选某个主体；顶部按钮始终获取当前配置仓库中所有主体下的应用。详情按钮只获取当前应用。
+- 列表显示上线状态和所属主体；详情分别显示上线状态、线上版本、最新 iOS 版本及审核状态。旧版已上线、新版被拒绝时分别展示。
+- 支持等待审核、正在审核、被拒绝、元数据被拒绝、等待开发者发布、处理上架、已上线、已下架等。新增 Apple 状态枚举显示原始代码。
+- 上线状态依据 iOS App Store 版本的 `appVersionState`，兼容旧 `appStoreState`；不是各国家地区可下载情况，也不代表 TestFlight 或内购项目审核。
+- 排队和执行通常需要等待；网页提供 Action 链接，并等待本次请求标识对应的结果，避免误读上一次结果。页面等待最多 20 分钟；之后可在 GitHub 查看，完成后刷新列表读取结果。
+- `.appstore-connect/latest.json` 保存所有应用的上次结果；`.appstore-connect/runs/` 保留最近 20 次请求结果。文件只包含状态、应用标识、错误和时间，不包含 Apple 密钥或 JWT。
+- 部分主体未配置、某个应用失败或某个任务未完成时，其他应用仍返回结果；失败项保留身份信息匹配的上次成功结果并标注原因。
+- GitHub Environment 与结果文件在同一个应用配置仓库中，电脑和手机读取相同数据。浏览器不需要保存 Apple 私钥。
+
+此流程只 GET Apple 应用与版本，不提交审核、发布版本、创建 GitHub Issues、发送聊天通知或修改应用的 JSON 配置。平台原有“配置已上线 / 配置审核中”继续由你手动控制。

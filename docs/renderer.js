@@ -238,7 +238,6 @@
 
   function closeModal(element) {
     element.hidden = true;
-    if (element === ui.subjectModal) window.appStoreConnect.closeSubject();
     if (element === ui.agreementEditorModal) {
       agreementEditorSequence += 1;
       agreementEditor.clear();
@@ -279,19 +278,19 @@
     if (!ui.subjectSelect) return;
     ui.subjectSelect.innerHTML = '';
     if (!state.subjects.length) {
-      ui.subjectSelect.innerHTML = '<option value="">请先创建主体</option>';
+      ui.subjectSelect.innerHTML = `<option value="${ALL_SUBJECTS}">全部主体</option>`;
       ui.subjectSelect.disabled = true;
       return;
     }
     ui.subjectSelect.disabled = false;
-    if (!state.activeSubjectId) state.activeSubjectId = state.subjects[0]?.id || ALL_SUBJECTS;
+    if (!state.activeSubjectId) state.activeSubjectId = ALL_SUBJECTS;
     const options = [
       `<option value="${ALL_SUBJECTS}">全部主体</option>`,
       ...state.subjects.map((subject) => `<option value="${escapeHtml(subject.id)}">${escapeHtml(subject.name)}</option>`),
       `<option value="${UNASSIGNED_SUBJECT}">未分配主体</option>`
     ];
     ui.subjectSelect.innerHTML = options.join('');
-    ui.subjectSelect.value = state.activeSubjectId || state.subjects[0]?.id || ALL_SUBJECTS;
+    ui.subjectSelect.value = state.activeSubjectId || ALL_SUBJECTS;
   }
 
   function renderAppSubjectSelect() {
@@ -396,6 +395,7 @@
     return {
       id: ui.subjectId.value.trim(),
       name: ui.subjectName.value.trim(),
+      appStoreConnect: window.appStoreConnect.subjectConfig(),
       agreements: Object.fromEntries(AGREEMENT_FIELDS.map(([key]) => [key, { url: agreementInput(key).value.trim() }]))
     };
   }
@@ -606,7 +606,7 @@
     ui.appList.innerHTML = filtered.map((app) => `
       <button class="app-item ${app.path === state.selectedPath ? 'active' : ''}" data-app-path="${escapeHtml(app.path)}" title="${escapeHtml(app.name)}" ${app.path === state.selectedPath ? 'aria-current="page"' : ''}>
         <span class="file-icon" aria-hidden="true">${escapeHtml((app.name || '应').slice(0, 1))}</span>
-        <span class="app-item-summary"><span class="app-item-name">${escapeHtml(app.name)}</span>${window.appStoreConnect.listMarkup(app)}</span>
+        <span class="app-item-summary"><span class="app-item-name">${escapeHtml(app.name)}</span>${window.appStoreConnect.listMarkup(app)}<span class="app-item-subject">${escapeHtml(state.subjects.find((subject) => subject.id === app.subjectId)?.name || '未分配主体')}</span></span>
       </button>`).join('');
   }
 
@@ -855,7 +855,7 @@
     setEditorVisible(true);
     renderVersionManager();
     window.appStoreConnect.renderDetail(state.currentMetadata);
-    void window.appStoreConnect.refresh([state.currentMetadata]);
+    void window.appStoreConnect.hydrate([state.currentMetadata]);
   }
 
   function renderVersionManager() {
@@ -1025,7 +1025,7 @@
     ui.refreshAppsBtn.disabled = true;
     try {
       state.subjects = await request(() => window.desktopAPI.listSubjects(connection.id), '正在读取主体列表…');
-      if (![ALL_SUBJECTS, UNASSIGNED_SUBJECT].includes(state.activeSubjectId) && !state.subjects.some((subject) => subject.id === state.activeSubjectId)) state.activeSubjectId = state.subjects[0]?.id || null;
+      if (![ALL_SUBJECTS, UNASSIGNED_SUBJECT].includes(state.activeSubjectId) && !state.subjects.some((subject) => subject.id === state.activeSubjectId)) state.activeSubjectId = ALL_SUBJECTS;
       renderSubjectSelect();
       state.apps = await request(() => window.desktopAPI.listApps(connection.id), '正在读取应用列表…');
       if (selectFirst) {
@@ -1039,7 +1039,7 @@
         setDetailPage(false);
       }
       renderAppList();
-      void window.appStoreConnect.refresh();
+      void window.appStoreConnect.hydrate();
       if (state.selectedPath) await loadApp(state.selectedPath); else renderEditor();
     } catch (error) {
       state.apps = [];
@@ -1617,8 +1617,9 @@
   window.appStoreConnect.bind({
     connection: activeConnection,
     apps: () => state.apps,
-    subjectId: () => ui.subjectId.value.trim(),
-    renderList: renderAppList
+    subjects: () => state.subjects,
+    renderList: renderAppList,
+    notify: showToast
   });
   ui.refreshAppsBtn.addEventListener('click', () => loadApps());
   ui.appSearch.addEventListener('input', renderAppList);

@@ -1,0 +1,256 @@
+# Config Platform App Store Connect Status v1
+"""Read-only Apple queries for workflow_dispatch. No third-party Python dependencies."""
+import base64
+import concurrent.futures
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+APPLE = 'https://api.appstoreconnect.apple.com'
+LIVE = {'READY_FOR_SALE', 'READY_FOR_DISTRIBUTION'}
+REMOVED = {'REMOVED_FROM_SALE', 'DEVELOPER_REMOVED_FROM_SALE'}
+OUT = Path('.asc-output')
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
+def directory():
+    document = json.loads(Path('peizhi.json').read_text(encoding='utf-8'))
+    if not isinstance(document, dict):
+        raise ValueError('peizhi.json must contain subjects and apps')
+    return document
+
+
+def targets():
+    value = json.loads(os.environ.get('ASC_TARGETS', '[]'))
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError('Invalid target filenames')
+    return set(value)
+
+
+def request_id():
+    value = os.environ.get('ASC_REQUEST_ID', '')
+    if not re.fullmatch(r'[a-zA-Z0-9-]{16,80}', value):
+        raise ValueError('Invalid request identifier')
+    return value
+
+
+def selected_apps(document):
+    selected = targets()
+    return [app for app in document.get('apps', []) if isinstance(app, dict)
+            and (app.get('fileName') or app.get('file'))
+            and (not selected or (app.get('fileName') or app.get('file')) in selected)]
+
+
+def identity(app, environment):
+    return {'subjectId': str(app.get('subjectId') or ''), 'environment': environment,
+            'packageName': str(app.get('packageName') or '').strip(),
+            'appStoreUrl': str(app.get('appStoreUrl') or '').strip()}
+
+
+def prepare():
+    request_id()
+    document = directory()
+    subjects = {str(item['id']): item for item in document.get('subjects', []) if isinstance(item, dict) and item.get('id')}
+    groups, errors = {}, {}
+    for app in selected_apps(document):
+        subject_id = str(app.get('subjectId') or '')
+        subject = subjects.get(subject_id, {})
+        environment = str((subject.get('appStoreConnect') or {}).get('environment') or '')
+        path = app.get('fileName') or app.get('file')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', environment):
+            errors[path] = {**identity(app, environment), 'error': '请在该主体设置中填写 GitHub Environment，并配置 Apple 密钥', 'lastAttemptAt': now()}
+            continue
+        groups.setdefault(subject_id, {'subjectId': subject_id, 'environment': environment, 'apps': []})['apps'].append({
+            'fileName': path, 'subjectId': subject_id,
+            'packageName': app.get('packageName') or '', 'appStoreUrl': app.get('appStoreUrl') or ''})
+    matrix = []
+    for index, group in enumerate(groups.values()):
+        matrix.append({**group, 'index': index})
+    if len(matrix) > 200:
+        raise ValueError('Too many subjects in a single run')
+    write(OUT / 'unconfigured.json', errors)
+    with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+        output.write('matrix=' + json.dumps({'include': matrix}, separators=(',', ':')) + '\n')
+        output.write('has_subjects=' + ('true' if matrix else 'false') + '\n')
+
+
+def b64(value):
+    return base64.urlsafe_b64encode(value).decode('ascii').rstrip('=')
+
+
+def jwt(key_file):
+    current = int(time.time())
+    header = b64(json.dumps({'alg': 'ES256', 'kid': os.environ['ASC_KEY_ID'], 'typ': 'JWT'}).encode())
+    claims = b64(json.dumps({'iss': os.environ['ASC_ISSUER_ID'], 'iat': current - 15,
+                            'exp': current + 180, 'aud': 'appstoreconnect-v1'}).encode())
+    message = (header + '.' + claims).encode('ascii')
+    signed = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', str(key_file)],
+                            input=message, capture_output=True)
+    if signed.returncode:
+        raise ValueError('无法使用 .p8 密钥签名，请检查 Environment 中的 ASC_PRIVATE_KEY')
+    der = signed.stdout
+    # OpenSSL produces an ASN.1 SEQUENCE of two INTEGERs; JOSE requires raw r || s.
+    def length_at(offset):
+        length = der[offset]
+        offset += 1
+        if length & 0x80:
+            count = length & 0x7f
+            length = int.from_bytes(der[offset:offset + count], 'big')
+            offset += count
+        return length, offset
+    if not der or der[0] != 0x30:
+        raise ValueError('签名格式错误')
+    _, offset = length_at(1)
+    parts = []
+    for _ in range(2):
+        if der[offset] != 2:
+            raise ValueError('签名格式错误')
+        size, offset = length_at(offset + 1)
+        parts.append(int.from_bytes(der[offset:offset + size], 'big').to_bytes(32, 'big'))
+        offset += size
+    return message.decode('ascii') + '.' + b64(b''.join(parts))
+
+
+def apple(path, token):
+    url = urllib.parse.urljoin(APPLE, path)
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != 'https' or parsed.netloc != 'api.appstoreconnect.apple.com' or not parsed.path.startswith('/v1/'):
+        raise ValueError('Apple 分页地址无效')
+    request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+    try:
+        with urllib.request.urlopen(request, timeout=25) as result:
+            return json.load(result)
+    except urllib.error.HTTPError as error:
+        messages = {401: 'Apple 认证失败，请检查该主体的 Issuer ID、Key ID 和 .p8',
+                    403: '该主体的 Apple API 密钥没有读取此应用的权限',
+                    404: '该主体的 Apple 账号下找不到应用', 429: 'Apple 请求频繁，请稍后重试'}
+        raise ValueError(messages.get(error.code, f'Apple 请求失败 ({error.code})')) from None
+    except (urllib.error.URLError, TimeoutError):
+        raise ValueError('连接 Apple 接口失败或超时，请重新获取') from None
+
+
+def app_status(app, key_file):
+    token = jwt(key_file)
+    bundle = str(app.get('packageName') or '').strip()
+    store_url = urllib.parse.urlparse(str(app.get('appStoreUrl') or '').strip())
+    match = re.search(r'/id(\d+)(?:/|$)', store_url.path) if store_url.hostname in ('apps.apple.com', 'itunes.apple.com') else None
+    if match:
+        item = apple('/v1/apps/' + match.group(1), token)['data']
+        if bundle and item['attributes']['bundleId'] != bundle:
+            raise ValueError('商店 App ID 与包名不一致')
+    elif re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{1,254}', bundle):
+        data = apple('/v1/apps?filter[bundleId]=' + urllib.parse.quote(bundle, safe='') + '&limit=2', token).get('data', [])
+        if len(data) != 1:
+            raise ValueError('该主体的 Apple 账号下找不到此包名')
+        item = data[0]
+    else:
+        raise ValueError('请填写应用包名或有效的 App Store 商店链接')
+    versions = []
+    path = f"/v1/apps/{item['id']}/appStoreVersions?filter[platform]=IOS&limit=200"
+    for _ in range(10):
+        payload = apple(path, token)
+        versions.extend(payload.get('data', []))
+        path = payload.get('links', {}).get('next')
+        if not path:
+            break
+    if path:
+        raise ValueError('版本记录未完整读取，暂不判断上线状态')
+    def version_order(version):
+        attributes = version['attributes']
+        number = tuple(int(part) if part.isdigit() else 0 for part in str(attributes.get('versionString', '')).split('.'))
+        return str(attributes.get('createdDate') or ''), number
+    versions.sort(key=version_order, reverse=True)
+    records = [{'id': value['id'], 'version': value['attributes'].get('versionString', ''),
+                'state': value['attributes'].get('appVersionState') or value['attributes'].get('appStoreState') or 'UNKNOWN',
+                'platform': value['attributes'].get('platform'),
+                'createdDate': value['attributes'].get('createdDate')} for value in versions]
+    live = next((value for value in records if value['state'] in LIVE), None)
+    return {'appId': item['id'], 'bundleId': item['attributes']['bundleId'],
+            'name': item['attributes'].get('name', ''), 'live': live,
+            'latest': records[0] if records else None,
+            'release': 'online' if live else 'removed' if any(value['state'] in REMOVED for value in records) else 'unreleased',
+            'checkedAt': now()}
+
+
+def query():
+    subject = json.loads(os.environ['ASC_SUBJECT'])
+    environment = subject['environment']
+    missing = [name for name in ('ASC_ISSUER_ID', 'ASC_KEY_ID', 'ASC_PRIVATE_KEY') if not os.environ.get(name)]
+    results = {}
+    with tempfile.TemporaryDirectory() as folder:
+        key_file = Path(folder) / 'AuthKey.p8'
+        key_file.write_text(os.environ.get('ASC_PRIVATE_KEY', ''), encoding='utf-8')
+        key_file.chmod(0o600)
+        def run(app):
+            path = app.get('fileName') or app.get('file')
+            result = {**identity(app, environment), 'lastAttemptAt': now()}
+            try:
+                if missing:
+                    raise ValueError('请在 GitHub Environment “' + environment + '” 中配置 ' + '、'.join(missing))
+                result.update({'data': app_status(app, key_file), 'error': None})
+            except Exception as error:
+                result['error'] = str(error) if isinstance(error, ValueError) else '查询 Apple 状态失败，请检查账号配置后重试'
+            return path, result
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+            for path, result in executor.map(run, subject['apps']):
+                results[path] = result
+    write(OUT / f"subject-{subject['index']}.json", results)
+
+
+def collect():
+    identifier = request_id()
+    document = directory()
+    output = Path('.appstore-connect')
+    previous_file = output / 'latest.json'
+    try:
+        previous = json.loads(previous_file.read_text(encoding='utf-8')).get('apps', {})
+    except (FileNotFoundError, ValueError):
+        previous = {}
+    incoming = {}
+    for file in OUT.glob('*.json'):
+        incoming.update(json.loads(file.read_text(encoding='utf-8')))
+    subjects = {str(item['id']): item for item in document.get('subjects', []) if isinstance(item, dict) and item.get('id')}
+    selected = selected_apps(document)
+    keys = ('subjectId', 'environment', 'packageName', 'appStoreUrl')
+    for app in selected:
+        path = app.get('fileName') or app.get('file')
+        subject = subjects.get(str(app.get('subjectId') or ''), {})
+        environment = str((subject.get('appStoreConnect') or {}).get('environment') or '')
+        current_identity = identity(app, environment)
+        result = incoming.get(path)
+        if not result or any(result.get(key) != current_identity.get(key) for key in keys):
+            result = {**current_identity, 'error': '该主体的查询任务未完成，或应用信息已变更，请重新获取', 'lastAttemptAt': now()}
+        old = previous.get(path, {})
+        if result.get('error') and old.get('data') and all(old.get(key) == result.get(key) for key in keys):
+            result['data'] = old['data']
+        previous[path] = result
+    valid_paths = {app.get('fileName') or app.get('file') for app in document.get('apps', []) if isinstance(app, dict)}
+    previous = {key: value for key, value in previous.items() if key in valid_paths}
+    result = {'requestId': identifier, 'checkedAt': now(), 'apps': previous}
+    write(output / 'latest.json', result)
+    write(output / 'runs' / (identifier + '.json'), result)
+    history = sorted((output / 'runs').glob('*.json'), key=lambda path: path.stat().st_mtime, reverse=True)
+    for file in history[20:]:
+        file.unlink()
+
+
+if __name__ == '__main__':
+    commands = {'prepare': prepare, 'query': query, 'collect': collect}
+    commands[sys.argv[1]]()

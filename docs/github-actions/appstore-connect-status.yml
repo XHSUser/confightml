@@ -1,0 +1,92 @@
+# Config Platform App Store Connect Status v1
+name: Config Platform App Store Status
+run-name: "App Store status · ${{ inputs.request_id }}"
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Request identifier from the configuration platform
+        required: true
+        type: string
+      targets:
+        description: JSON array of app config filenames; empty array means all apps
+        required: false
+        default: '[]'
+        type: string
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.prepare.outputs.matrix }}
+      has_subjects: ${{ steps.prepare.outputs.has_subjects }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: prepare
+        env:
+          ASC_REQUEST_ID: ${{ inputs.request_id }}
+          ASC_TARGETS: ${{ inputs.targets }}
+        run: python3 .github/scripts/config_platform_appstore.py prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asc-status-unconfigured
+          path: .asc-output/unconfigured.json
+          retention-days: 1
+          include-hidden-files: true
+  query:
+    needs: prepare
+    if: needs.prepare.outputs.has_subjects == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    environment: ${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read Apple status
+        env:
+          ASC_SUBJECT: ${{ toJSON(matrix) }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: python3 .github/scripts/config_platform_appstore.py query
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asc-status-${{ matrix.index }}
+          path: .asc-output/*.json
+          retention-days: 1
+          include-hidden-files: true
+  save:
+    needs: [prepare, query]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: asc-status-*
+          path: .asc-output
+          merge-multiple: true
+      - name: Save query results
+        env:
+          ASC_REQUEST_ID: ${{ inputs.request_id }}
+          ASC_TARGETS: ${{ inputs.targets }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git pull --ff-only origin "${GITHUB_REF_NAME}"
+            python3 .github/scripts/config_platform_appstore.py collect
+            git add -- .appstore-connect
+            git commit -m 'Update App Store Connect status'
+            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            git reset --hard HEAD~1
+          done
+          exit 1

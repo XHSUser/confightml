@@ -674,14 +674,26 @@ body { background-color: var(--color-paper); }
 .asc-account-settings summary::after { content: '+'; margin-left: auto; }
 .asc-account-settings[open] summary::after { content: '−'; }
 .asc-account-settings[open] > :not(summary) { margin-top: var(--space-sm); }
-.asc-account-settings textarea { width: 100%; min-width: 0; padding: var(--space-xs); border: var(--rule-width) solid var(--color-control-rule); border-radius: var(--radius-control); background: var(--color-field); color: var(--color-ink); font-family: var(--font-code); resize: vertical; }
+.asc-account-actions a { display: inline-flex; align-items: center; min-height: 44px; }
 .asc-account-actions { display: flex; gap: var(--space-sm); align-items: center; flex-wrap: wrap; }
-.asc-account-settings summary:focus-visible, .asc-account-settings textarea:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.asc-account-settings summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 @media (max-width: 600px) {
   .asc-status-values { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
   .asc-status-heading .text-button, .asc-account-actions button { min-height: 44px; }
-  .asc-account-settings input, .asc-account-settings textarea { font-size: 16px; }
+  .asc-account-settings input { font-size: 16px; }
   .asc-account-settings .field-grid { grid-template-columns: minmax(0, 1fr); }
   .asc-account-actions { align-items: stretch; }
   .asc-account-actions .button { flex: 1 1 auto; }
+}
+
+.app-item-subject { color: var(--color-ink-2); font-size: var(--text-sm); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#fetchAppStatusesBtn { flex: 0 0 auto; min-height: 44px; }
+.asc-fetch-notice { position: fixed; z-index: 9; top: 80px; right: var(--space-md); max-width: min(440px, calc(100vw - 32px)); padding: var(--space-sm) var(--space-md); border: var(--rule-width) solid var(--color-control-rule); border-radius: var(--radius-control); color: var(--color-ink); background: var(--color-surface); font-size: var(--text-base); line-height: 1.6; overflow-wrap: anywhere; }
+.asc-fetch-notice[hidden] { display: none; }
+.asc-fetch-notice a { color: var(--color-accent); text-decoration: underline; }
+.asc-fetch-notice button { min-height: 44px; margin-left: var(--space-sm); }
+@media (max-width: 600px) {
+  .topbar-actions { flex-wrap: wrap; gap: var(--space-xs); }
+  #fetchAppStatusesBtn { order: 3; width: 100%; }
+  .asc-fetch-notice { top: auto; bottom: calc(var(--space-md) + env(safe-area-inset-bottom)); left: var(--space-md); right: var(--space-md); max-width: none; }
 }

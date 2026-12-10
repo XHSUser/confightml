@@ -1,293 +1,236 @@
-/* Read-only Apple status. Account keys are scoped by repository + subject, never written to GitHub. */
+/* Manual GitHub Actions queries; Apple credentials stay in each subject's GitHub Environment. */
 (() => {
   'use strict';
-  const TTL = 5 * 60 * 1000;
-  const profiles = new Map();
+  const WORKFLOW = 'config-platform-appstore-status.yml';
+  const SCRIPT = '.github/scripts/config_platform_appstore.py';
   const snapshots = new Map();
-  const pending = new Map();
-  const epochs = new Map();
   let context;
   let detailApp;
-  let formScope;
-  let formSequence = 0;
-  let database;
+  let fetching = false;
+  const hydration = new Map();
   const $ = (id) => document.getElementById(id);
-  const escape = (text) => String(text ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+  const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const states = {
     PREPARE_FOR_SUBMISSION: '准备提交', READY_FOR_REVIEW: '准备审核', WAITING_FOR_REVIEW: '等待审核',
     IN_REVIEW: '正在审核', REJECTED: '被拒绝', METADATA_REJECTED: '元数据被拒绝',
     DEVELOPER_REJECTED: '开发者撤回', PENDING_DEVELOPER_RELEASE: '等待开发者发布',
     PENDING_APPLE_RELEASE: '等待 Apple 发布', PROCESSING_FOR_APP_STORE: '正在处理上架',
     PROCESSING_FOR_DISTRIBUTION: '正在处理分发', READY_FOR_SALE: '已上线', READY_FOR_DISTRIBUTION: '已上线',
-    REMOVED_FROM_SALE: '已下架', DEVELOPER_REMOVED_FROM_SALE: '开发者已下架',
-    INVALID_BINARY: '构建版本无效', WAITING_FOR_EXPORT_COMPLIANCE: '等待出口合规',
-    PENDING_CONTRACT: '等待协议生效', ACCEPTED: '审核通过', REPLACED_WITH_NEW_VERSION: '已被新版本替代',
-    NOT_APPLICABLE: '不适用', UNKNOWN: '未知状态'
+    REMOVED_FROM_SALE: '已下架', DEVELOPER_REMOVED_FROM_SALE: '开发者已下架', INVALID_BINARY: '构建版本无效',
+    WAITING_FOR_EXPORT_COMPLIANCE: '等待出口合规', PENDING_CONTRACT: '等待协议生效', ACCEPTED: '审核通过',
+    REPLACED_WITH_NEW_VERSION: '已被新版本替代', NOT_APPLICABLE: '不适用', UNKNOWN: '未知状态'
   };
-  const stateLabel = (state) => states[state] || state || '未知状态';
-  const subjectScope = (subjectId) => `${String(context?.connection()?.repo || '').toLowerCase()}:${subjectId}`;
-  const scopedAppKey = (scope, app) => `${scope}:${app.packageName || ''}:${app.appStoreUrl || ''}`;
-  const appKey = (app) => scopedAppKey(subjectScope(app.subjectId || ''), app);
-  const appId = (app) => {
+  const basePath = (app) => app?.commonFileName || app?.fileName || app?.path || '';
+  const repository = (connection = context.connection()) => String(connection?.repo || '').toLowerCase();
+  const snapshotKey = (app, repo = repository()) => `${repo}:${basePath(app)}`;
+  const environment = (app) => context.subjects().find((subject) => subject.id === app?.subjectId)?.appStoreConnect?.environment || '';
+  const identityMatches = (app, item) => item && item.subjectId === (app.subjectId || '') && item.environment === environment(app) && item.packageName === (app.packageName || '').trim() && item.appStoreUrl === (app.appStoreUrl || '').trim();
+  const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/');
+  const decode = (value) => new TextDecoder().decode(Uint8Array.from(atob(value.replace(/\s/g, '')), (character) => character.charCodeAt(0)));
+  const encode = (value) => {
+    const bytes = new TextEncoder().encode(value);
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    return btoa(binary);
+  };
+
+  async function github(connection, method, path, body) {
+    let response;
     try {
-      const url = new URL(app.appStoreUrl || '');
-      if (url.hostname !== 'apps.apple.com' && url.hostname !== 'itunes.apple.com') return '';
-      return url.pathname.match(/\/id(\d+)(?:\/|$)/)?.[1] || '';
-    } catch { return ''; }
-  };
-
-  function openDatabase() {
-    if (!database) database = new Promise((resolve, reject) => {
-      const request = indexedDB.open('config-platform-appstore-v1', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('accounts');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => { database = null; reject(new Error('无法访问浏览器密钥存储，请退出隐私模式后重试')); };
-    });
-    return database;
+      response = await fetch(`https://api.github.com/repos/${connection.repo}${path}`, {
+        method, cache: 'no-store', signal: AbortSignal.timeout(30000),
+        headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${connection.token}`, 'X-GitHub-Api-Version': '2022-11-28', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body)
+      });
+    } catch { throw new Error('连接 GitHub 失败，请检查网络后重试'); }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(response.status === 403 ? 'GitHub 权限不足：查询需要 Actions 读写，安装流程还需要 Workflows 和 Contents 写入权限' : payload.message || `GitHub 请求失败 (${response.status})`);
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
   }
 
-  async function stored(scope, value, remove = false) {
-    const db = await openDatabase();
-    return new Promise((resolve, reject) => {
-      const write = value !== undefined || remove;
-      const transaction = db.transaction('accounts', write ? 'readwrite' : 'readonly');
-      const store = transaction.objectStore('accounts');
-      const request = remove ? store.delete(scope) : write ? store.put(value, scope) : store.get(scope);
-      transaction.oncomplete = () => resolve(request.result || null);
-      transaction.onerror = () => reject(new Error('账号配置保存失败，浏览器可能禁止持久化密钥'));
-      transaction.onabort = () => reject(new Error('浏览器密钥存储已中断'));
-    });
-  }
-
-  async function profile(scope) {
-    if (!profiles.has(scope)) profiles.set(scope, await stored(scope));
-    return profiles.get(scope);
-  }
-
-  function base64url(bytes) {
-    return btoa(String.fromCharCode(...bytes)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
-  }
-  async function jwt(config) {
-    const encode = (value) => base64url(new TextEncoder().encode(JSON.stringify(value)));
-    const now = Math.floor(Date.now() / 1000);
-    const unsigned = `${encode({ alg: 'ES256', kid: config.keyId, typ: 'JWT' })}.${encode({ iss: config.issuerId, iat: now - 15, exp: now + 180, aud: 'appstoreconnect-v1' })}`;
-    const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, config.privateKey, new TextEncoder().encode(unsigned));
-    return `${unsigned}.${base64url(new Uint8Array(signature))}`;
+  async function file(connection, path) {
+    try { return await github(connection, 'GET', `/contents/${encodePath(path)}`); }
+    catch (error) { if (error.status === 404) return null; throw error; }
   }
 
   function value(app) {
     if (!app?.subjectId) return { label: '未分配主体', tone: 'muted' };
-    const scope = subjectScope(app.subjectId);
-    const config = profiles.get(scope);
-    const status = snapshots.get(appKey(app));
-    if (status?.data) {
-      const labels = { online: '已上线', removed: '已下架', unreleased: '未上线' };
-      return { ...status, label: labels[status.data.release] || '状态未知', tone: status.error ? 'warning' : status.data.release === 'online' ? 'online' : 'muted' };
-    }
-    if (status?.error) return { ...status, label: '查询失败', tone: 'warning' };
-    if (status?.loading) return { ...status, label: '查询中…', tone: 'muted' };
-    if (!profiles.has(scope)) return { label: '等待读取账号', tone: 'muted' };
-    if (!config) return { label: '未配置账号', tone: 'muted' };
-    if (!appId(app) && !app.packageName) return { label: '缺少应用标识', tone: 'muted' };
-    return { label: '待查询', tone: 'muted' };
+    const saved = snapshots.get(snapshotKey(app));
+    const status = identityMatches(app, saved) ? saved : null;
+    if (status?.data) return { ...status, label: ({ online: '已上线', removed: '已下架', unreleased: '未上线' })[status.data.release] || '状态未知', tone: status.error ? 'warning' : status.data.release === 'online' ? 'online' : 'muted' };
+    if (status?.error) return { ...status, label: '获取失败', tone: 'warning' };
+    if (!environment(app)) return { label: '未配置账号', tone: 'muted' };
+    if (!app.packageName && !app.appStoreUrl) return { label: '缺少应用标识', tone: 'muted' };
+    return { label: fetching ? '获取中…' : '尚未获取', tone: 'muted' };
   }
 
   function listMarkup(app) {
     const status = value(app);
     const title = status.error || (status.data ? `App Store Connect · ${new Date(status.data.checkedAt).toLocaleString()}` : status.label);
-    return `<span class="asc-list-status ${status.tone}" title="${escape(title)}">${escape(status.label)}${status.error && status.data ? ' · 更新失败' : status.loading && status.data ? ' · 更新中' : ''}</span>`;
+    return `<span class="asc-list-status ${status.tone}" title="${escape(title)}">${escape(status.label)}${status.error && status.data ? ' · 更新失败' : ''}</span>`;
   }
 
   function renderDetail(app) {
     detailApp = app;
     const element = $('ascAppStatus');
-    if (!element) return;
-    if (!app) { element.hidden = true; return; }
-    element.hidden = false;
+    element.hidden = !app;
+    if (!app) return;
     const status = value(app);
     const latest = status.data?.latest;
     const live = status.data?.live;
     const rejected = latest && ['REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'].includes(latest.state);
-    element.innerHTML = `<div class="asc-status-heading"><h4>App Store Connect</h4><button type="button" class="text-button" id="refreshAscStatus" ${status.loading ? 'disabled' : ''}>${status.loading ? '查询中…' : '刷新状态'}</button></div>
-      <dl class="asc-status-values"><div><dt>上线状态</dt><dd class="${status.tone}">${escape(status.label)}</dd></div><div><dt>线上版本</dt><dd>${escape(live?.version || '—')}</dd></div><div><dt>最新版本</dt><dd>${escape(latest?.version || '—')}</dd></div><div><dt>审核状态</dt><dd class="${rejected ? 'warning' : ''}">${escape(latest ? stateLabel(latest.state) : status.data ? '尚无 iOS 版本' : '—')}</dd></div></dl>
+    element.innerHTML = `<div class="asc-status-heading"><h4>App Store Connect</h4><button type="button" class="text-button" id="refreshAscStatus" ${fetching ? 'disabled' : ''}>${fetching ? '获取中…' : '获取状态'}</button></div>
+      <dl class="asc-status-values"><div><dt>上线状态</dt><dd class="${status.tone}">${escape(status.label)}</dd></div><div><dt>线上版本</dt><dd>${escape(live?.version || '—')}</dd></div><div><dt>最新版本</dt><dd>${escape(latest?.version || '—')}</dd></div><div><dt>审核状态</dt><dd class="${rejected ? 'warning' : ''}">${escape(latest ? states[latest.state] || latest.state : status.data ? '尚无 iOS 版本' : '—')}</dd></div></dl>
       ${status.data ? `<p class="asc-update-time">${escape(new Date(status.data.checkedAt).toLocaleString())} 更新</p>` : ''}
-      ${status.error ? `<p class="asc-status-error" role="alert">${escape(status.error)}${status.data ? '，当前保留上次查询结果' : ''}</p>` : !profiles.get(subjectScope(app.subjectId || '')) ? '<p class="asc-update-time">在主体设置中填写 App Store Connect 账号</p>' : ''}`;
+      ${status.error ? `<p class="asc-status-error" role="alert">${escape(status.error)}${status.data ? '，当前保留上次查询结果' : ''}</p>` : !environment(app) ? '<p class="asc-update-time">在主体设置中填写 GitHub Environment</p>' : ''}`;
   }
 
   function repaint() {
-    context?.renderList();
+    context.renderList();
     if (detailApp) renderDetail(detailApp);
   }
 
-  async function query(scope, apps, force) {
-    const epoch = epochs.get(scope) || 0;
-    let config;
-    try { config = await profile(scope); }
-    catch (error) {
-      apps.forEach((app) => snapshots.set(scopedAppKey(scope, app), { error: error.message }));
-      repaint(); return;
-    }
-    if ((epochs.get(scope) || 0) !== epoch) return;
-    if (!config) { repaint(); return; }
-    const targets = apps.filter((app) => {
-      const snapshot = snapshots.get(scopedAppKey(scope, app));
-      return !snapshot?.loading && (force || !snapshot?.fetchedAt || Date.now() - snapshot.fetchedAt > TTL);
-    });
-    for (const app of targets) {
-      const key = scopedAppKey(scope, app);
-      if (!appId(app) && !app.packageName) {
-        snapshots.set(key, { error: '请在应用设置中填写包名或 App Store 商店链接', fetchedAt: Date.now() });
-      } else snapshots.set(key, { ...snapshots.get(key), loading: true, error: null });
-    }
-    repaint();
-    const valid = targets.filter((app) => snapshots.get(scopedAppKey(scope, app))?.loading);
-    for (let offset = 0; offset < valid.length; offset += 8) {
-      if ((epochs.get(scope) || 0) !== epoch) return;
-      const batch = valid.slice(offset, offset + 8);
-      const keys = batch.map((app) => scopedAppKey(scope, app));
+  function applyResults(connection, result) {
+    for (const [path, item] of Object.entries(result.apps || {})) snapshots.set(`${repository(connection)}:${path}`, item);
+    if (repository(connection) === repository()) repaint();
+  }
+
+  // Navigation reads saved results only. It never dispatches a workflow or queries Apple.
+  async function hydrate() {
+    const connection = context.connection();
+    if (!connection) return;
+    const repo = repository(connection);
+    if (hydration.has(repo)) return hydration.get(repo);
+    const task = (async () => {
       try {
-        const token = await jwt(config);
-        const result = await fetch(`${config.proxyUrl}/v1/status`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.proxyToken}` },
-          body: JSON.stringify({ token, apps: batch.map((app, index) => ({ key: keys[index], appId: appId(app), bundleId: app.packageName || '' })) }),
-          signal: AbortSignal.timeout(90000), redirect: 'error', cache: 'no-store'
-        });
-        const payload = await result.json().catch(() => ({}));
-        if (!result.ok) throw new Error(payload.error || `转发接口请求失败 (${result.status})`);
-        if (!Array.isArray(payload.results)) throw new Error('转发接口返回格式不正确');
-        if ((epochs.get(scope) || 0) !== epoch) return;
-        for (const key of keys) {
-          const item = payload.results.find((entry) => entry.key === key);
-          if (!item || item.error) snapshots.set(key, { ...snapshots.get(key), loading: false, error: item?.error || '接口没有返回此应用', fetchedAt: Date.now() });
-          else snapshots.set(key, { data: item, loading: false, error: null, fetchedAt: Date.now() });
-        }
+        const saved = await file(connection, '.appstore-connect/latest.json');
+        if (saved?.content) applyResults(connection, JSON.parse(decode(saved.content)));
       } catch (error) {
-        if ((epochs.get(scope) || 0) !== epoch) return;
-        const message = error.name === 'TimeoutError' ? '查询超时，请重试' : error instanceof TypeError ? '无法连接转发接口，请检查地址、允许的网页来源和网络' : error.message;
-        keys.forEach((key) => snapshots.set(key, { ...snapshots.get(key), loading: false, error: message, fetchedAt: Date.now() }));
+        if (repository(connection) === repository()) showNotice(`读取上次状态失败：${error.message}`);
       }
-      repaint();
-    }
+    })();
+    hydration.set(repo, task);
+    try { await task; } finally { hydration.delete(repo); }
   }
 
-  async function refresh(apps = context.apps(), force = false) {
-    if (!context?.connection()) return;
-    const groups = new Map();
-    apps.filter((app) => app?.subjectId).forEach((app) => {
-      const scope = subjectScope(app.subjectId);
-      if (!groups.has(scope)) groups.set(scope, new Map());
-      groups.get(scope).set(appKey(app), app);
-    });
-    for (const [scope, items] of groups) {
-      if (pending.has(scope)) {
-        await pending.get(scope);
-        // A detail page may request an app not covered by the list's in-flight batch.
-      }
-      const request = query(scope, [...items.values()], force);
-      pending.set(scope, request);
-      try { await request; } finally { if (pending.get(scope) === request) pending.delete(scope); }
-    }
+  function showNotice(message, runUrl) {
+    const notice = $('ascFetchNotice');
+    notice.hidden = !message;
+    notice.innerHTML = message ? `<span>${escape(message)}</span>${runUrl ? ` <a href="${escape(runUrl)}" target="_blank" rel="noopener noreferrer">查看 Action</a>` : ''}<button type="button" class="text-button" id="dismissAscNotice" aria-label="关闭状态提示">关闭</button>` : '';
   }
 
-  async function openSubject(subject) {
-    const sequence = ++formSequence;
-    formScope = subject?.id ? subjectScope(subject.id) : null;
-    const scope = formScope;
-    $('ascAccountMessage').textContent = '';
-    $('ascPrivateKey').placeholder = '粘贴完整 .p8 内容';
-    ['ascProxyUrl', 'ascProxyToken', 'ascIssuerId', 'ascKeyId', 'ascPrivateKey'].forEach((id) => { $(id).value = ''; });
-    $('ascSaveAccount').disabled = true;
-    $('ascDeleteAccount').hidden = true;
-    if (!scope) { $('ascAccountMessage').textContent = '请先保存主体，再配置账号'; return; }
-    try {
-      const config = await profile(scope);
-      if (sequence !== formSequence) return;
-      $('ascSaveAccount').disabled = false;
-      if (!config) return;
-      $('ascProxyUrl').value = config.proxyUrl;
-      $('ascProxyToken').value = config.proxyToken;
-      $('ascIssuerId').value = config.issuerId;
-      $('ascKeyId').value = config.keyId;
-      $('ascPrivateKey').placeholder = '已保存密钥；更换账号或密钥时重新粘贴 .p8';
-      $('ascDeleteAccount').hidden = false;
-    } catch (error) { if (sequence === formSequence) { $('ascAccountMessage').textContent = error.message; $('ascSaveAccount').disabled = false; } }
-  }
+  const delay = (duration) => new Promise((resolve) => setTimeout(resolve, duration));
 
-  async function saveAccount() {
-    if (!formScope) return;
-    const scope = formScope;
-    const sequence = formSequence;
-    const button = $('ascSaveAccount');
+  async function refresh(apps = context.apps()) {
+    if (fetching) return;
+    const connection = context.connection();
+    if (!connection) { context.notify('请先配置 GitHub 连接', 'error'); return; }
+    if (!apps.length) { context.notify('当前没有应用', 'error'); return; }
+    if (!apps.some((app) => environment(app))) { context.notify('请先在主体设置中填写 GitHub Environment', 'error'); return; }
+    const paths = [...new Set(apps.map(basePath).filter(Boolean))];
+    const serialized = JSON.stringify(paths);
+    if (serialized.length > 60000) { context.notify('应用数量过多，请在详情中单独获取', 'error'); return; }
+    fetching = true;
+    const button = $('fetchAppStatusesBtn');
     button.disabled = true;
-    $('ascAccountMessage').textContent = '';
+    button.textContent = '获取中…';
+    repaint();
+    const requestId = crypto.randomUUID();
+    let runUrl = `https://github.com/${connection.repo}/actions/workflows/${WORKFLOW}`;
     try {
-      const pem = $('ascPrivateKey').value.trim();
-      let proxyUrl;
-      try { proxyUrl = new URL($('ascProxyUrl').value.trim()); }
-      catch { throw new Error('请填写有效的 HTTPS 转发接口地址'); }
-      if (proxyUrl.protocol !== 'https:' || proxyUrl.username || proxyUrl.password || proxyUrl.search || proxyUrl.hash || proxyUrl.pathname !== '/') throw new Error('接口地址需为 HTTPS 根地址，例如 https://your-worker.workers.dev');
-      const config = { proxyUrl: proxyUrl.origin, proxyToken: $('ascProxyToken').value.trim(), issuerId: $('ascIssuerId').value.trim(), keyId: $('ascKeyId').value.trim() };
-      if (!config.proxyToken || !config.issuerId || !config.keyId) throw new Error('请填写接口令牌、Issuer ID 和 Key ID');
-      if (!/^[0-9a-f-]{36}$/i.test(config.issuerId) || !/^[A-Za-z0-9]{10}$/.test(config.keyId)) throw new Error('Issuer ID 或 Key ID 格式不正确，请从 App Store Connect 复制');
-      const previous = await profile(scope);
-      if (pem) {
-        if (!pem.includes('-----BEGIN PRIVATE KEY-----') || !pem.includes('-----END PRIVATE KEY-----')) throw new Error('请粘贴完整 .p8 私钥内容');
-        const encoded = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '');
-        let bytes;
-        try { bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)); }
-        catch { throw new Error('.p8 私钥格式不正确'); }
-        try { config.privateKey = await crypto.subtle.importKey('pkcs8', bytes, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']); }
-        catch { throw new Error('无法导入 .p8 私钥，请使用 App Store Connect 的 ES256 API 密钥'); }
-      } else {
-        if (!previous?.privateKey || previous.keyId !== config.keyId || previous.issuerId !== config.issuerId) throw new Error('新增账号或更换 Key ID / Issuer ID 时请重新粘贴 .p8 私钥');
-        config.privateKey = previous.privateKey;
+      let workflow;
+      try { workflow = await github(connection, 'GET', `/actions/workflows/${WORKFLOW}`); }
+      catch (error) {
+        if (error.status === 404) throw new Error('尚未安装查询流程，请在主体设置中点击“安装查询流程”');
+        throw error;
       }
-      await stored(scope, config);
-      profiles.set(scope, config);
-      epochs.set(scope, (epochs.get(scope) || 0) + 1);
-      for (const key of snapshots.keys()) if (key.startsWith(`${scope}:`)) snapshots.delete(key);
-      if (sequence === formSequence) {
-        $('ascPrivateKey').value = '';
-        $('ascDeleteAccount').hidden = false;
-        $('ascAccountMessage').textContent = '账号已保存在当前浏览器';
+      if (workflow.state !== 'active') throw new Error('GitHub 查询流程已停用，请在 Actions 中启用');
+      const info = await github(connection, 'GET', '');
+      const startedAt = Date.now();
+      await github(connection, 'POST', `/actions/workflows/${WORKFLOW}/dispatches`, { ref: info.default_branch, inputs: { request_id: requestId, targets: serialized } });
+      showNotice('GitHub Actions 正在排队或查询，结果完成后自动显示', runUrl);
+      // A dispatch may queue for an environment approval. Report it without losing the run link.
+      while (Date.now() - startedAt < 20 * 60 * 1000) {
+        await delay(6000);
+        if (repository(connection) !== repository()) return;
+        const result = await file(connection, `.appstore-connect/runs/${requestId}.json`);
+        if (result?.content) {
+          const payload = JSON.parse(decode(result.content));
+          if (payload.requestId !== requestId) throw new Error('查询结果标识不匹配，请重试');
+          applyResults(connection, payload);
+          const failed = paths.filter((path) => payload.apps?.[path]?.error || !payload.apps?.[path]).length;
+          showNotice(failed ? `获取完成，${failed} 个应用失败；可在详情中查看原因` : '', runUrl);
+          context.notify(failed ? `获取完成，${failed} 个应用失败` : 'App 状态已获取', failed ? 'error' : undefined);
+          return;
+        }
+        const runs = await github(connection, 'GET', `/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=50`);
+        const run = runs.workflow_runs?.find((item) => item.display_title === `App Store status · ${requestId}`);
+        if (!run) continue;
+        runUrl = run.html_url;
+        if (run.status === 'waiting') showNotice('Action 正等待 Environment 审批，请在 GitHub 中处理', runUrl);
+        else showNotice(run.status === 'queued' ? 'GitHub Actions 正在排队' : 'GitHub Actions 正在查询和保存状态', runUrl);
+        if (run.status === 'completed' && run.conclusion !== 'success') throw new Error(`Action 未完成（${run.conclusion}），请查看运行记录`);
       }
+      throw new Error('Action 仍在排队或等待审批，可在 GitHub 查看；完成后刷新列表读取结果');
+    } catch (error) {
+      if (repository(connection) === repository()) {
+        showNotice(error.message, runUrl);
+        context.notify(error.message, 'error');
+      }
+    } finally {
+      fetching = false;
+      button.disabled = false;
+      button.textContent = '获取 App 状态';
       repaint();
-      await refresh(context.apps().filter((app) => subjectScope(app.subjectId) === scope), true);
-    } catch (error) { if (sequence === formSequence) $('ascAccountMessage').textContent = error.message; }
-    finally { if (sequence === formSequence) button.disabled = false; }
+    }
   }
 
-  async function deleteAccount() {
-    if (!formScope) return;
-    const scope = formScope;
+  async function installWorkflow() {
+    const connection = context.connection();
+    if (!connection) return;
+    const button = $('ascInstallWorkflow');
+    button.disabled = true;
+    const repo = connection.repo;
+    $('ascAccountMessage').textContent = '正在安装查询流程…';
     try {
-      await stored(scope, undefined, true);
-      epochs.set(scope, (epochs.get(scope) || 0) + 1);
-      profiles.set(scope, null);
-      for (const key of snapshots.keys()) if (key.startsWith(`${scope}:`)) snapshots.delete(key);
-      if (formScope === scope) {
-        await openSubject({ id: context.subjectId() });
-        $('ascAccountMessage').textContent = '当前浏览器中的账号已移除';
+      for (const [source, path] of [['config_platform_appstore.py', SCRIPT], ['appstore-connect-status.yml', `.github/workflows/${WORKFLOW}`]]) {
+        const response = await fetch(new URL(`github-actions/${source}`, document.baseURI), { cache: 'no-store' });
+        if (!response.ok) throw new Error('查询流程模板读取失败，请刷新网页');
+        const text = await response.text();
+        const previous = await file(connection, path);
+        const previousText = previous?.content ? decode(previous.content) : '';
+        if (previousText && !previousText.includes('# Config Platform App Store Connect Status v1')) throw new Error(`${path} 已有其他内容，请手动处理，未覆盖`);
+        if (previousText === text) continue;
+        await github(connection, 'PUT', `/contents/${encodePath(path)}`, { message: 'Install App Store Connect status workflow', content: encode(text), ...(previous?.sha ? { sha: previous.sha } : {}) });
       }
-      repaint();
-    } catch (error) { $('ascAccountMessage').textContent = error.message; }
+      if (repository(connection) === repository()) $('ascAccountMessage').textContent = `查询流程已安装到 ${repo}；请配置 Environment Secrets 后点击顶部获取`;
+    } catch (error) {
+      if (repository(connection) === repository()) $('ascAccountMessage').textContent = error.message;
+    } finally { button.disabled = false; }
+  }
+
+  function openSubject(subject) {
+    $('ascEnvironment').value = subject?.appStoreConnect?.environment || '';
+    $('ascEnvironment').placeholder = subject?.id ? `asc-${subject.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 55)}` : '例如 asc-company-a';
+    $('ascAccountMessage').textContent = '';
+    const repo = context.connection()?.repo;
+    $('ascEnvironmentLink').href = repo ? `https://github.com/${repo}/settings/environments` : 'https://github.com';
   }
 
   window.appStoreConnect = {
     bind(value) {
       context = value;
-      $('ascSaveAccount').addEventListener('click', saveAccount);
-      $('ascDeleteAccount').addEventListener('click', deleteAccount);
-      $('ascAppStatus').addEventListener('click', (event) => {
-        if (event.target.closest('#refreshAscStatus') && detailApp) void refresh([detailApp], true);
-      });
-      $('refreshAppsBtn').addEventListener('click', () => void refresh(context.apps(), true));
+      $('ascInstallWorkflow').addEventListener('click', installWorkflow);
+      $('ascAppStatus').addEventListener('click', (event) => { if (event.target.closest('#refreshAscStatus') && detailApp) void refresh([detailApp]); });
+      $('fetchAppStatusesBtn').addEventListener('click', () => void refresh());
+      $('ascFetchNotice').addEventListener('click', (event) => { if (event.target.closest('#dismissAscNotice')) showNotice(''); });
     },
-    listMarkup,
-    renderDetail,
-    refresh,
-    openSubject,
-    closeSubject() { formSequence += 1; formScope = null; $('ascPrivateKey').value = ''; $('ascProxyToken').value = ''; },
+    listMarkup, renderDetail, hydrate, openSubject,
+    subjectConfig() { return $('ascEnvironment').value.trim() ? { environment: $('ascEnvironment').value.trim() } : null; },
     clearDetail() { detailApp = null; }
   };
 })();

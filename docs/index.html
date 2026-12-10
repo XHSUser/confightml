@@ -2,13 +2,13 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; frame-src 'self'; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://itunes.apple.com; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; font-src 'self' data: https:; frame-src 'self'; script-src 'self';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>配置平台</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css?v=20261210-4" />
+  <link rel="stylesheet" href="workspace.css?v=20261210-5" />
 </head>
 <body>
   <div class="app-shell">
@@ -21,6 +21,7 @@
         <button class="button ghost brand-subject-button" id="manageSubjectsBtn">主体管理</button>
       </div>
       <div class="topbar-actions">
+        <button type="button" class="button secondary" id="fetchAppStatusesBtn">获取 App 状态</button>
         <div class="connection-summary">
           <span class="status-dot"></span>
           <select id="connectionSelect" aria-label="选择连接配置"></select>
@@ -44,7 +45,7 @@
         <div class="sidebar-list-panel" id="appListPanel">
           <div class="repo-caption" id="repoCaption">还没有连接配置</div>
           <div class="subject-toolbar">
-            <label class="field subject-select-field"><span>当前主体</span><select id="subjectSelect" aria-label="选择主体"><option value="">未选择主体</option></select></label>
+            <label class="field subject-select-field"><span>筛选主体</span><select id="subjectSelect" aria-label="选择主体"><option value="__all__">全部主体</option></select></label>
             <button type="button" class="text-button" id="openAgreementsBtn">协议入口</button>
           </div>
           <div class="app-search-wrap">
@@ -178,6 +179,8 @@
     </main>
   </div>
 
+  <div class="asc-fetch-notice" id="ascFetchNotice" role="status" hidden></div>
+
   <div class="modal-backdrop" id="connectionModal" hidden>
     <div class="modal connection-modal">
       <div class="modal-header"><div><div class="eyebrow">REMOTE CONNECTION</div><h2 id="connectionModalTitle">添加连接配置</h2></div><button class="close-button" data-close-modal="connectionModal">×</button></div>
@@ -218,15 +221,9 @@
         <label class="field"><span>主体名称 <strong class="required">必填</strong></span><input id="subjectName" type="text" placeholder="例如：上海某某科技有限公司" required /></label>
         <details class="asc-account-settings">
           <summary>App Store Connect 账号</summary>
-          <p class="asc-account-note">仅保存在当前浏览器，此主体的应用共用。使用团队 API 密钥。</p>
-          <div class="field-grid two">
-            <label class="field"><span>转发接口地址</span><input id="ascProxyUrl" type="url" placeholder="https://your-worker.workers.dev" autocomplete="off" /></label>
-            <label class="field"><span>接口访问令牌</span><input id="ascProxyToken" type="password" autocomplete="new-password" /></label>
-            <label class="field"><span>Issuer ID</span><input id="ascIssuerId" type="text" autocomplete="off" spellcheck="false" /></label>
-            <label class="field"><span>Key ID</span><input id="ascKeyId" type="text" autocomplete="off" spellcheck="false" /></label>
-          </div>
-          <label class="field"><span>.p8 私钥</span><textarea id="ascPrivateKey" rows="4" placeholder="粘贴完整 .p8 内容" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
-          <div class="asc-account-actions"><button type="button" id="ascSaveAccount" class="button secondary">保存账号并查询</button><button type="button" id="ascDeleteAccount" class="text-button danger-text" hidden>移除本地账号</button></div>
+          <label class="field"><span>GitHub Environment</span><input id="ascEnvironment" type="text" placeholder="例如 asc-company-a" autocomplete="off" spellcheck="false" /></label>
+          <p class="asc-account-note">每个主体使用独立 Environment，在其中添加 ASC_ISSUER_ID、ASC_KEY_ID、ASC_PRIVATE_KEY 三个 Secrets。</p>
+          <div class="asc-account-actions"><a id="ascEnvironmentLink" class="text-button" href="https://github.com" target="_blank" rel="noopener noreferrer">配置账号密钥</a><button type="button" id="ascInstallWorkflow" class="button secondary">安装查询流程</button></div>
           <p id="ascAccountMessage" class="asc-account-message" role="status"></p>
         </details>
         <div class="agreement-editor">
@@ -334,11 +331,11 @@
   <div class="loading-overlay" id="loadingOverlay" hidden>
     <div class="loading-card"><span class="spinner"></span><span id="loadingText">正在处理…</span></div>
   </div>
-  <script src="agreement-page.js?v=20261210-4"></script>
-  <script src="agreement-editor.js?v=20261210-4"></script>
+  <script src="agreement-page.js?v=20261210-5"></script>
+  <script src="agreement-editor.js?v=20261210-5"></script>
   <script src="config-json.js?v=20261113-5"></script>
-  <script src="mobile-api.js?v=20261210-4"></script>
-  <script src="appstore-connect.js?v=20261210-4"></script>
-  <script src="renderer.js?v=20261210-4"></script>
+  <script src="mobile-api.js?v=20261210-5"></script>
+  <script src="appstore-connect.js?v=20261210-5"></script>
+  <script src="renderer.js?v=20261210-5"></script>
 </body>
 </html>
