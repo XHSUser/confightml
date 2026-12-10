@@ -2,6 +2,23 @@
 (() => {
   'use strict';
 
+  // Keep the sheet above the mobile keyboard; the inner document keeps its own scroll.
+  function updateMobileViewport() {
+    const viewport = window.visualViewport;
+    if (viewport && viewport.scale !== 1) return;
+    for (const id of ['agreementEditorModal', 'previewModal']) {
+      const modal = document.getElementById(id);
+      if (!modal) continue;
+      modal.style.setProperty('--agreement-viewport-height', `${viewport?.height || window.innerHeight}px`);
+      modal.style.setProperty('--agreement-viewport-top', `${viewport?.offsetTop || 0}px`);
+      modal.toggleAttribute('data-compact-viewport', (viewport?.height || window.innerHeight) < 480);
+    }
+  }
+  updateMobileViewport();
+  window.addEventListener('resize', updateMobileViewport);
+  window.visualViewport?.addEventListener('resize', updateMobileViewport);
+  window.visualViewport?.addEventListener('scroll', updateMobileViewport);
+
   class AgreementEditor {
     constructor(frame) {
       this.frame = frame;
@@ -35,6 +52,26 @@
           if (['href', 'src', 'action', 'formaction'].includes(attribute.name) && /^\s*(?:javascript|vbscript):/i.test(attribute.value)) node.removeAttribute(attribute.name);
         });
       });
+      parsed.querySelectorAll('meta[name="viewport" i]').forEach((node) => node.remove());
+      const viewport = parsed.createElement('meta');
+      viewport.name = 'viewport';
+      viewport.content = 'width=device-width, initial-scale=1';
+      parsed.head.append(viewport);
+      // Only the temporary editing/preview document receives these fallback rules.
+      const mobileStyle = parsed.createElement('style');
+      mobileStyle.textContent = `
+        html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        @media (max-width: 600px) {
+          body { margin-inline: 0; overflow-wrap: anywhere; }
+          .reading-page, .document, .content, article { min-width: 0; max-width: 100%; box-sizing: border-box; }
+          .document { width: 100%; margin-inline: 0; padding: 24px 16px; border-radius: 0; }
+          img, video, svg, canvas { max-width: 100%; height: auto; }
+          pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+          table { display: block; max-width: 100%; overflow-x: auto; }
+          [contenteditable="true"] { font-size: max(16px, 1em); }
+        }
+      `;
+      parsed.head.append(mobileStyle);
       const base = parsed.createElement('base');
       base.href = baseUrl;
       parsed.head.prepend(base);
@@ -82,7 +119,7 @@
               doc.execCommand('insertText', false, event.clipboardData.getData('text/plain'));
             });
             this.ready = true;
-            if (editable) this.target.focus();
+            if (editable && !window.matchMedia('(pointer: coarse)').matches) this.target.focus({ preventScroll: true });
             resolve();
           } catch (error) { reject(error); }
         };

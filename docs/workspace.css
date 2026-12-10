@@ -587,8 +587,68 @@ body { background-color: var(--color-paper); }
 .agreement-editor-loading { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: var(--space-md); text-align: center; color: var(--color-ink-2); background: var(--color-surface); }
 .agreement-editor-loading[hidden] { display: none; }
 @media (max-width: 600px) {
-  .agreement-editor-modal { padding: var(--space-sm); }
+  #agreementEditorModal,
+  #previewModal:has(.agreement-preview-frame:not([hidden])) {
+    top: var(--agreement-viewport-top, 0px);
+    bottom: auto;
+    height: var(--agreement-viewport-height, 100dvh);
+    min-width: 0;
+    align-items: stretch;
+    padding: max(var(--space-2xs), env(safe-area-inset-top)) max(var(--space-2xs), env(safe-area-inset-right)) max(var(--space-2xs), env(safe-area-inset-bottom)) max(var(--space-2xs), env(safe-area-inset-left));
+  }
+  .agreement-editor-modal,
+  #previewModal:has(.agreement-preview-frame:not([hidden])) > .modal {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-sm);
+    overflow: hidden;
+  }
+  .agreement-editor-modal .modal-header,
+  #previewModal:has(.agreement-preview-frame:not([hidden])) .modal-header {
+    flex: 0 0 auto;
+    min-height: 44px;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: 0;
+    margin-bottom: var(--space-xs);
+  }
+  .agreement-editor-modal .modal-header::before,
+  #previewModal:has(.agreement-preview-frame:not([hidden])) .modal-header::before { display: none; }
+  .agreement-editor-modal .modal-header h2 { flex: 1; margin: 0; }
+  .agreement-editor-modal .modal-header .close-button,
+  #previewModal:has(.agreement-preview-frame:not([hidden])) .modal-header .close-button {
+    position: static;
+    flex: 0 0 44px;
+    margin-left: auto;
+  }
+  #previewModal:has(.agreement-preview-frame:not([hidden])) .eyebrow { display: none; }
+  .agreement-editor-modal #agreementEditorForm {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    gap: var(--space-xs);
+  }
+  .agreement-editor-modal .field { min-width: 0; gap: var(--space-2xs); }
+  .agreement-editor-modal input { min-width: 0; min-height: 44px; font-size: 16px; }
   .agreement-editor-toolbar { gap: var(--space-2xs); }
-  .agreement-editor-toolbar button { padding-inline: var(--space-xs); }
-  .agreement-editor-stage .agreement-content-editor, .agreement-preview-frame { height: 52dvh; min-height: 260px; }
+  .agreement-editor-toolbar button { min-width: 44px; min-height: 44px; padding-inline: var(--space-xs); touch-action: manipulation; }
+  .agreement-editor-stage { min-height: 0; }
+  .agreement-editor-stage .agreement-content-editor { height: 100%; min-height: 0; }
+  .agreement-preview-frame { flex: 1; height: auto; min-height: 0; margin-top: 0; }
+  .agreement-editor-modal .form-error { max-height: 4.5em; overflow-y: auto; overflow-wrap: anywhere; }
+  .agreement-editor-modal .modal-actions,
+  #previewModal:has(.agreement-preview-frame:not([hidden])) .modal-actions { flex: 0 0 auto; margin-top: 0; }
+  .agreement-editor-modal .modal-actions .button,
+  #previewModal:has(.agreement-preview-frame:not([hidden])) .modal-actions .button { min-height: 44px; }
+  #agreementEditorModal[data-compact-viewport] .agreement-editor-modal .field { display: none; }
+  #agreementEditorModal[data-compact-viewport] #agreementEditorForm { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  #agreementEditorModal[data-compact-viewport] .agreement-editor-toolbar { flex-wrap: nowrap; overflow-x: auto; }
+  #agreementEditorModal[data-compact-viewport] .agreement-editor-toolbar button { flex: 0 0 auto; }
+
 }

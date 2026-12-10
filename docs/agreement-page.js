@@ -58,8 +58,8 @@
 
   function copyTemplate(html, filePath) {
     const stylesheet = `${'../'.repeat(Math.max(1, filePath.split('/').length - 1))}legal/legal.css`;
-    return String(html).replace(/(<link\b[^>]*\bhref\s*=\s*)(["'])legal\.css\2/gi,
-      (_match, prefix, quote) => `${prefix}${quote}${stylesheet}${quote}`);
+    return String(html).replace(/(<link\b[^>]*\bhref\s*=\s*)(["'])legal\.css(\?[^"\']*)?\2/gi,
+      (_match, prefix, quote, query = '') => `${prefix}${quote}${stylesheet}${query}${quote}`);
   }
 
   return { contentRange, content, replaceContent, copyTemplate };
