@@ -141,7 +141,10 @@
   function listMarkup(app) {
     const status = value(app);
     const title = status.error || (status.data ? `App Store Connect · ${new Date(status.data.checkedAt).toLocaleString()}` : status.label);
-    return `<span class="asc-list-status ${status.tone}" title="${escape(title)}">${escape(status.label)}${status.error && status.data ? ' · 更新失败' : ''}</span>`;
+    const latest = status.data?.latest;
+    const previous = status.data?.previous;
+    const versionMarkup = latest ? `<span class="asc-version-statuses"><span><b>最新</b> ${escape(latest.version || '—')} · ${escape(states[latest.state] || latest.state || '未知状态')}</span>${previous ? `<span><b>上个</b> ${escape(previous.version || '—')} · ${escape(states[previous.state] || previous.state || '未知状态')}</span>` : ''}</span>` : '';
+    return `<span class="asc-list-status ${status.tone}" title="${escape(title)}">${escape(status.label)}${status.error && status.data ? ' · 更新失败' : ''}</span>${versionMarkup}`;
   }
 
   function renderTotals() {
@@ -188,13 +191,24 @@
     if (!app) return;
     const status = value(app);
     const latest = status.data?.latest;
+    const previous = status.data?.previous;
     const live = status.data?.live;
     const rejected = latest && ['REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'].includes(latest.state);
     element.innerHTML = `<div class="asc-status-heading"><div class="asc-detail-identity">${iconMarkup(app)}<h4>App Store Connect</h4></div><button type="button" class="text-button" id="refreshAscStatus" ${fetching ? 'disabled' : ''}>${fetching ? '获取中…' : '获取审核状态'}</button></div>
-      <dl class="asc-status-values"><div><dt>上线状态</dt><dd class="${status.tone}">${escape(status.label)}</dd></div><div><dt>线上版本</dt><dd>${escape(live?.version || '—')}</dd></div><div><dt>最新版本</dt><dd>${escape(latest?.version || '—')}</dd></div><div><dt>审核状态</dt><dd class="${rejected ? 'warning' : ''}">${escape(latest ? states[latest.state] || latest.state : status.data ? '尚无 iOS 版本' : '—')}</dd></div></dl>
+      <dl class="asc-status-values"><div><dt>上线状态</dt><dd class="${status.tone}">${escape(status.label)}</dd></div><div><dt>线上版本</dt><dd>${escape(live?.version || '—')}</dd></div><div><dt>最新版本</dt><dd>${escape(latest?.version || '—')}</dd></div><div><dt>最新状态</dt><dd class="${rejected ? 'warning' : ''}">${escape(latest ? states[latest.state] || latest.state : status.data ? '尚无 iOS 版本' : '—')}</dd></div><div><dt>上个版本</dt><dd>${escape(previous?.version || '—')}</dd></div><div><dt>上个状态</dt><dd>${escape(previous ? states[previous.state] || previous.state : '—')}</dd></div></dl>
       ${status.data ? `<p class="asc-update-time">${escape(new Date(status.data.checkedAt).toLocaleString())} 更新</p>` : ''}
       ${status.error ? `<p class="asc-status-error" role="alert">${escape(status.error)}${status.data ? '，当前保留上次查询结果' : ''}</p>` : !environment(app) ? '<p class="asc-update-time">在主体设置中填写 GitHub Environment</p>' : ''}`;
     renderMedia(app);
+  }
+
+  function reviewHistory(app) {
+    const status = value(app);
+    const records = Array.isArray(status.data?.history) && status.data.history.length
+      ? status.data.history
+      : [status.data?.latest, status.data?.previous].filter(Boolean);
+    $('reviewHistoryTitle').textContent = `${app?.name || '当前 App'} · 审核历史`;
+    $('reviewHistoryList').innerHTML = records.length ? records.map((record, index) => `<article class="review-history-item"><div class="review-history-heading"><strong>${index === 0 ? '当前版本' : '上一个版本'} · ${escape(record.version || '未知版本')}</strong><span class="asc-history-state">${escape(states[record.state] || record.state || '未知状态')}</span></div><time>记录时间：${escape(record.createdDate ? new Date(record.createdDate).toLocaleString() : '—')}</time></article>`).join('') : '<p class="asc-update-time">暂无审核记录，请先获取审核状态。</p>';
+    $('reviewHistoryDialog').showModal();
   }
 
   function repaint() {
@@ -432,7 +446,7 @@
 
   const delay = (duration) => new Promise((resolve) => setTimeout(resolve, duration));
 
-  async function refresh(apps = context.apps(), allSubjects = false) {
+  async function refresh(apps = context.apps(), allSubjects = false, showHistory = false) {
     if (fetching) return;
     const connection = context.connection();
     if (!connection) { context.notify('请先配置 GitHub 连接', 'error'); return; }
@@ -470,6 +484,7 @@
           const payload = JSON.parse(decode(result.content));
           if (payload.requestId !== requestId) throw new Error('查询结果标识不匹配，请重试');
           applyResults(connection, payload);
+          if (showHistory && detailApp) reviewHistory(detailApp);
           const failed = paths.filter((path) => payload.apps?.[path]?.error || !payload.apps?.[path]).length;
           const subjectIds = new Set(allSubjects ? context.subjects().map((subject) => subject.id) : apps.map((app) => app.subjectId));
           const catalogFailed = [...subjectIds].filter((id) => context.subjects().some((subject) => subject.id === id && subject.appStoreConnect?.environment) && (!payload.catalogs?.[id] || payload.catalogs[id].error)).length;
@@ -666,6 +681,7 @@
       $('appMediaDevice').addEventListener('change', () => { if (detailApp) renderMedia(detailApp); });
       $('openStatusChangesBtn').addEventListener('click', () => { renderChanges(); $('statusChangesDialog').showModal(); });
       $('closeStatusChangesBtn').addEventListener('click', () => $('statusChangesDialog').close());
+      $('closeReviewHistoryBtn').addEventListener('click', () => $('reviewHistoryDialog').close());
       $('readStatusChangesBtn').addEventListener('click', () => {
         saveLocal(readChangesKey(), currentChanges().map((event) => event.id));
         renderChanges();
@@ -695,7 +711,7 @@
         $('accountAppDialog').close();
         selected.onSelect(app);
       });
-      $('ascAppStatus').addEventListener('click', (event) => { if (event.target.closest('#refreshAscStatus') && detailApp) void refresh([detailApp]); });
+      $('ascAppStatus').addEventListener('click', (event) => { if (event.target.closest('#refreshAscStatus') && detailApp) void refresh([detailApp], false, true); });
       $('fetchAppStatusesBtn').addEventListener('click', () => {
         const subjectId = context.subjectId();
         if (!subjectId || subjectId === '__all__') {

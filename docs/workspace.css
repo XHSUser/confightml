@@ -661,6 +661,14 @@ body { background-color: var(--color-paper); }
 .asc-list-status.warning, .asc-status-values .warning, .asc-status-error { color: var(--color-error); }
 .asc-list-status.reviewing { color: var(--color-accent-ink); }
 .asc-list-status.preparing { color: var(--color-ink-2); }
+.asc-version-statuses { display: grid; gap: 2px; color: var(--color-ink-2); font-size: var(--text-xs); line-height: 1.35; overflow-wrap: anywhere; }
+.asc-version-statuses b { color: var(--color-ink); font-weight: 700; }
+.review-history-list { display: grid; gap: var(--space-xs); min-width: 0; max-height: min(60dvh, 520px); overflow-y: auto; }
+.review-history-item { display: grid; gap: var(--space-2xs); padding: var(--space-sm); border: var(--rule-width) solid var(--color-rule); border-radius: var(--radius-control); background: var(--color-paper-2); }
+.review-history-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); min-width: 0; }
+.review-history-heading strong { min-width: 0; overflow-wrap: anywhere; }
+.asc-history-state { flex: 0 0 auto; color: var(--color-accent-ink); font-weight: 700; }
+.review-history-item time { color: var(--color-ink-2); font-size: var(--text-sm); }
 .asc-app-status { display: grid; gap: var(--space-sm); margin-top: var(--space-md); padding-block: var(--space-md); border-block: var(--rule-width) solid var(--color-rule); }
 .asc-app-status[hidden] { display: none; }
 .asc-status-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
@@ -686,6 +694,7 @@ body { background-color: var(--color-paper); }
   .asc-account-settings .field-grid { grid-template-columns: minmax(0, 1fr); }
   .asc-account-actions { align-items: stretch; }
   .asc-account-actions .button { flex: 1 1 auto; }
+  .review-history-heading { align-items: flex-start; flex-direction: column; gap: var(--space-2xs); }
 }
 
 .app-item-subject { color: var(--color-ink-2); font-size: var(--text-sm); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -926,8 +935,9 @@ body { background-color: var(--color-paper); }
   .subject-select-field { gap: var(--space-2xs); }
   .subject-select-field select { height: 34px; min-height: 34px; padding-block: 0; }
   .subject-toolbar .text-button { height: 34px; min-height: 34px; padding-block: 0; }
-  .app-list .app-item { min-height: 60px; padding: var(--space-xs); gap: var(--space-xs); }
+  .app-list .app-item { min-height: 76px; padding: var(--space-xs); gap: var(--space-xs); }
   .app-list .app-item-summary { column-gap: var(--space-xs); row-gap: var(--space-3xs); }
+  .app-list .asc-version-statuses { grid-column: 1 / -1; grid-row: 3; }
   .app-list .app-item-name, .app-list .asc-list-status { line-height: 1.3; }
   .app-list .app-logo { flex-basis: 36px; width: 36px; height: 36px; }
   .sidebar-footer { min-height: 26px; padding-top: 0; }

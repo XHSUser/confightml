@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="tokens.css" />
   <link rel="stylesheet" href="theme.css" />
-  <link rel="stylesheet" href="workspace.css?v=20261210-21" />
+  <link rel="stylesheet" href="workspace.css?v=20261211-22" />
 </head>
 <body>
   <div class="app-shell">
@@ -354,6 +354,13 @@
     </div>
   </dialog>
 
+  <dialog id="reviewHistoryDialog" class="account-app-dialog review-history-dialog" aria-labelledby="reviewHistoryTitle">
+    <div class="account-app-shell">
+      <div class="modal-header"><h2 id="reviewHistoryTitle">审核历史</h2><button type="button" class="close-button" id="closeReviewHistoryBtn" aria-label="关闭审核历史">×</button></div>
+      <div id="reviewHistoryList" class="review-history-list"></div>
+    </div>
+  </dialog>
+
   <dialog id="accountAppDialog" class="account-app-dialog" aria-labelledby="accountAppTitle">
     <div class="account-app-shell">
       <div class="modal-header"><h2 id="accountAppTitle">选择 App</h2><button type="button" class="close-button" id="closeAccountAppBtn" aria-label="关闭应用列表">×</button></div>
@@ -371,7 +378,7 @@
   <script src="agreement-editor.js?v=20261210-16"></script>
   <script src="config-json.js?v=20261113-5"></script>
   <script src="mobile-api.js?v=20261210-20"></script>
-  <script src="appstore-connect.js?v=20261210-21"></script>
-  <script src="renderer.js?v=20261210-21"></script>
+  <script src="appstore-connect.js?v=20261211-22"></script>
+  <script src="renderer.js?v=20261211-22"></script>
 </body>
 </html>

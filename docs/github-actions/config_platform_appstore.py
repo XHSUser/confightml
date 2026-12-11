@@ -212,6 +212,8 @@ def app_status(app, key_file, icons=None):
     return {'appId': item['id'], 'bundleId': item['attributes']['bundleId'],
             'name': item['attributes'].get('name', ''), 'live': live,
             'latest': records[0] if records else None,
+            'previous': records[1] if len(records) > 1 else None,
+            'history': records[:2],
             'release': 'online' if live else 'removed' if any(value['state'] in REMOVED for value in records) else 'unreleased',
             'iconUrl': (icons or {}).get(str(item['id']), ''),
             'checkedAt': now()}
